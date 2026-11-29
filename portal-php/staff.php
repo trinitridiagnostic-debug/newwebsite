@@ -143,6 +143,7 @@ function createOrder($s) {
   }
   $bid = (int)field($b, 'booking_id');
   if ($bid > 0) q("UPDATE bookings SET status='done', order_code=? WHERE id=? AND status='new'", [$code, $bid]);
+  if ($kind === 'home') { require_once __DIR__ . '/otp.php'; sendBookingWhatsApp(sFresh($id)); }
   $sent = $kind === 'home' ? sendPinWhatsApp(sFresh($id), $pin) : false;
   out(['order' => sView(sFresh($id)), 'pin' => $pin, 'pin_sent' => $sent], 201);
 }

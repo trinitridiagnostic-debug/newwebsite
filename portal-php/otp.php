@@ -51,6 +51,20 @@ function sendPinWhatsApp($o, $pin) {
     return true;
   } catch (Throwable $e) { error_log('[trinetri-portal] pin message: ' . $e->getMessage()); return false; }
 }
+/* Home-collection booking confirmation (template "booking_confirmation2", campaign in aisensy_booking_campaign):
+   {{1}} patient name, {{2}} booking ID, {{3}} date dd-mm-yyyy, {{4}} time slot, {{5}} address. The template's "Download Your App" button is a fixed link. */
+function sendBookingWhatsApp($o) {
+  try {
+    $c = cfg(); if ($c['aisensy_key'] === '' || ($c['aisensy_booking_campaign'] ?? '') === '') return false;
+    $tz = new DateTimeZone('Asia/Kolkata'); $date = 'To be confirmed'; $time = 'To be confirmed';
+    if (!empty($o['slot_at'])) { $s = (new DateTime('@' . intdiv((int)$o['slot_at'], 1000)))->setTimezone($tz); $e = (clone $s)->modify('+' . (int)($o['slot_mins'] ?: 60) . ' minutes'); $date = $s->format('d-m-Y'); $time = $s->format('h:i A') . ' - ' . $e->format('h:i A'); }
+    $payload = ['apiKey' => $c['aisensy_key'], 'campaignName' => $c['aisensy_booking_campaign'], 'destination' => '91' . $o['mobile'], 'userName' => $c['aisensy_name'],
+      'templateParams' => [waText($o['name'] ?: 'Customer', 60), waText($o['code'], 30), $date, $time, waText($o['addr'] ?? '', 150)], 'source' => 'trinetri-booking'];
+    list($st, $res) = httpPost(rtrim($c['aisensy_base'], '/') . '/campaign/t1/api/v2', ['Content-Type: application/json'], json_encode($payload));
+    if ($st < 200 || $st >= 300) { error_log('[trinetri-portal] aisensy booking ' . $st . ' ' . substr($res, 0, 300)); return false; }
+    return true;
+  } catch (Throwable $e) { error_log('[trinetri-portal] booking message: ' . $e->getMessage()); return false; }
+}
 function sendReportWhatsApp($o) {
   $c = cfg();
   if ($c['aisensy_key'] === '' || $c['aisensy_campaign'] === '') throw new HttpErr(503, 'WhatsApp sending is not set up yet (aisensy_key and aisensy_campaign in config.php).');

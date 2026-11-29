@@ -145,3 +145,10 @@ After the website changes, the app updates itself. You only rebuild the APK to c
 
 ## Sample vial photos (phlebotomist app)
 Before "Sample collected" can be pressed, the phlebotomist must, for every vial: photograph the empty vial, enter or scan its barcode (confirmed with "Check the Barcode"), photograph the filled vial, and finally take a selfie (while removing PPE). Photos are stored in `storage/vials` (private, served only to logged-in lab staff). On the lab order page, a "Sample photos" card shows them and a technician/admin can press "Mark sample verified". A barcode can be used on one vial only. Upload `vials.php` with the other PHP files; the database updates itself on first use.
+
+## Booking confirmation on WhatsApp
+Whenever a home-collection order is created (by the lab, from a website booking, or from the doctor app), the patient gets the approved template **booking_confirmation2** on WhatsApp: name, booking ID (order code), collection date, time slot and address. Create it in AiSensy as an API campaign and add its campaign name in `config.php`:
+
+    'aisensy_booking_campaign' => 'booking_confirmation2',
+
+The template has 5 variables in this order: {{1}} patient name, {{2}} booking ID, {{3}} date, {{4}} time slot, {{5}} address. The "Download Your App" button stays a fixed link set in the template. If the visit time is not set yet, date and time show "To be confirmed".
