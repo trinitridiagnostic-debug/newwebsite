@@ -58,7 +58,7 @@
     }
     function offerCtl(p) {
       if (!canEdit) return null;
-      var base = '/staff/phlebotomists/' + encodeURIComponent(p.id) + '/offer', box = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end' });
+      var base = '/staff/phlebotomists/' + encodeURIComponent(p.id) + '/offer', box = el('div', 'phc-offerbtns');
       function pick() {
         var inp = el('input', { type: 'file', accept: 'application/pdf,.pdf' }); inp.style.display = 'none'; document.body.appendChild(inp);
         inp.onchange = function () {
@@ -69,7 +69,7 @@
         inp.click();
       }
       if (p.offer) {
-        box.appendChild(btn('Download offer letter', 'ghost', function () { api('GET', base, undefined, { blob: true }).then(function (b) { var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'Offer-letter-' + p.name.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 20000); }).catch(function (e) { toast(e.message); }); }));
+        box.appendChild(btn('Download', 'ghost', function () { api('GET', base, undefined, { blob: true }).then(function (b) { var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'Offer-letter-' + p.name.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 20000); }).catch(function (e) { toast(e.message); }); }));
         box.appendChild(btn('Replace', 'ghost', pick));
         box.appendChild(btn('Remove', 'ghost', function () { L.confirmBox('Remove the offer letter of ' + p.name + '?', 'Remove', function () { api('POST', base + '/delete').then(function () { toast('Removed'); load(); }).catch(function (e) { toast(e.message); }); }); }));
       } else box.appendChild(btn('Upload offer letter', '', pick));
@@ -79,30 +79,42 @@
     function draw() {
       var act = rows.filter(function (p) { return p.active; }), c = counts(), keys = Object.keys(c).sort(), noLoc = act.filter(function (p) { return !p.district; }).length;
       sumBox.textContent = '';
+      var onLv = act.filter(function (p) { return p.on_leave; }).length, openV = rows.reduce(function (a, p) { return a + (p.open || 0); }, 0), doneV = rows.reduce(function (a, p) { return a + (p.served || 0); }, 0);
+      function tile(n, t, cls) { return el('div', 'phk ' + (cls || ''), [el('b', { text: String(n) }), el('span', { text: t })]); }
+      sumBox.appendChild(el('div', 'phtiles', [tile(act.length, 'Active phlebotomists'), tile(act.length - onLv, 'Available today', 'ok'), tile(onLv, 'On leave today', onLv ? 'warn' : ''), tile(openV, 'Open visits'), tile(doneV, 'Samples collected')]));
       var chips = el('div', 'row');
       chips.appendChild(btn('All (' + act.length + ')', fd ? 'ghost' : '', function () { fd = ''; ft = ''; draw(); }));
       keys.forEach(function (k) { chips.appendChild(btn(k + ' (' + c[k] + ')', fd === k ? '' : 'ghost', function () { fd = k; ft = ''; draw(); })); });
       var talukCounts = {}; act.forEach(function (p) { if (p.district === fd && p.taluka) talukCounts[p.taluka] = (talukCounts[p.taluka] || 0) + 1; });
       var tk = fd ? Object.keys(talukCounts).sort() : [];
       var covered = keys.length, missing = DISTRICTS.filter(function (d) { return !c[d]; });
-      sumBox.appendChild(el('section', 'card', [el('h2', { text: 'Where our phlebotomists are' }),
+      sumBox.appendChild(el('section', 'card', [el('h2', { text: 'Coverage by district' }),
         el('p', { class: 'note', text: act.length + ' active phlebotomist' + (act.length === 1 ? '' : 's') + ' in ' + covered + ' of ' + DISTRICTS.length + ' districts' + (noLoc ? '. ' + noLoc + ' without a location set.' : '.') }), chips,
         tk.length ? el('div', 'row', [el('span', { class: 'note', text: 'Taluks in ' + fd + ':' })].concat(tk.map(function (x) { return btn(x + ' (' + talukCounts[x] + ')', ft === x ? '' : 'ghost', function () { ft = ft === x ? '' : x; draw(); }); }))) : null,
         missing.length ? el('details', null, [el('summary', { text: 'Districts with no phlebotomist (' + missing.length + ')' }), el('p', { class: 'note', text: missing.join(', ') })]) : null]));
       var shown = rows.filter(function (p) { return (!fd || p.district === fd) && (!ft || p.taluka === ft) && (!fs || p.name.toLowerCase().indexOf(fs.toLowerCase()) >= 0 || p.mobile.indexOf(fs) >= 0); });
       listBox.textContent = '';
       if (!shown.length) { listBox.appendChild(el('div', { class: 'empty', text: rows.length ? 'No phlebotomists match.' : 'No phlebotomists yet. Add the first one.' })); return; }
-      var trs = shown.map(function (p) {
-        return el('tr', null, [el('td', null, [el('div', { style: 'display:flex;justify-content:space-between;align-items:flex-start;gap:12px' }, [el('div', null, [el('b', { text: p.name }), el('div', { class: 'note', text: '@' + p.username })]), offerCtl(p)])]), el('td', { text: p.mobile || '-' }), el('td', { text: p.district || '-' }), el('td', { text: p.taluka || '-' }), el('td', { text: p.pincode || '-' }),
-          el('td', null, [el('span', { class: 'badge2 b-' + (p.active ? (p.on_leave ? 'booked' : 'completed') : 'cancelled'), text: p.active ? (p.on_leave ? 'On leave today' : 'Active') : 'Inactive' })]),
-          el('td', { class: 'num', text: p.served + ' done / ' + p.open + ' open' }),
-          el('td', null, [btn('Schedule' + (p.active ? ' (' + p.sched_set + '/8)' : ''), 'ghost', function () { schedule(p); })]),
-          canEdit ? el('td', null, [btn('Edit', 'ghost', function () { edit(p); }), ' ', btn('Delete', 'ghost', function () { del(p); })]) : null]);
+      var grid = el('div', 'phgrid');
+      shown.forEach(function (p) {
+        var ini = p.name.split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase(), hue = 0; for (var k = 0; k < p.name.length; k++) hue = (hue * 31 + p.name.charCodeAt(k)) % 360;
+        var st = !p.active ? ['Inactive', 'off'] : p.on_leave ? ['On leave today', 'leave'] : ['Active', 'on'];
+        var place = [p.taluka, p.district].filter(Boolean).join(', ');
+        var card = el('article', 'phc' + (p.active ? '' : ' inactive'), [
+          el('div', 'phc-h', [el('div', { class: 'phc-av', text: ini || '?', style: 'background:hsl(' + hue + ',45%,40%)' }), el('div', 'phc-nm', [el('b', { text: p.name }), el('span', { text: '@' + p.username })]), el('span', { class: 'phc-st ' + st[1], text: st[0] })]),
+          el('div', 'phc-info', [
+            el('div', null, [el('i', { text: 'Mobile' }), p.mobile ? el('a', { href: 'tel:' + p.mobile, text: p.mobile }) : el('span', { text: '-' })]),
+            el('div', null, [el('i', { text: 'Area' }), el('span', { text: place || 'Not set' })]),
+            el('div', null, [el('i', { text: 'PIN code' }), el('span', { text: p.pincode || 'Not set' })])]),
+          el('div', 'phc-stats', [el('div', null, [el('b', { text: String(p.served) }), el('span', { text: 'Collected' })]), el('div', null, [el('b', { text: String(p.open) }), el('span', { text: 'Open visits' })]), el('div', null, [el('b', { text: p.active ? p.sched_set + '/8' : '-' }), el('span', { text: 'Days set' })])]),
+          canEdit ? el('div', 'phc-offer', [el('i', { text: 'Offer letter' }), offerCtl(p)]) : null,
+          el('div', 'phc-act', [btn('Schedule', 'ghost', function () { schedule(p); })].concat(canEdit ? [btn('Edit', 'ghost', function () { edit(p); }), btn('Delete', 'ghost danger-o', function () { del(p); })] : []))]);
+        grid.appendChild(card);
       });
-      listBox.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Name', 'Mobile', 'District', 'Taluk', 'PIN code', 'Status', 'Visits', 'Advance schedule', canEdit ? '' : null].filter(function (h) { return h !== null; }).map(function (h) { return el('th', { text: h }); }))), el('tbody', null, trs)])));
+      listBox.appendChild(grid);
     }
-    var search = el('input', { type: 'search', placeholder: 'Search name or mobile' }); search.addEventListener('input', function () { fs = search.value; draw(); });
-    page.appendChild(el('div', 'row', [search, canEdit ? btn('Add phlebotomist', '', function () { edit(null); }) : null]));
+    var search = el('input', { type: 'search', placeholder: 'Search by name or mobile' }); search.addEventListener('input', function () { fs = search.value; draw(); });
+    search.className = 'phsearch'; page.appendChild(el('div', 'phbar', [search, canEdit ? btn('+ Add phlebotomist', '', function () { edit(null); }) : null]));
     page.appendChild(sumBox); page.appendChild(listBox);
     load().then(function () { done(); });
   };
