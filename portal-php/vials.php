@@ -36,7 +36,7 @@ function vialBarcode($v) {
 
 function vialRoutes($path, $m, $s) {
   /* ---------- phlebotomist ---------- */
-  if (preg_match('#^/staff/phleb/orders/([^/]+)/(vials|selfie)(?:/([A-Za-z0-9]+)(?:/(photo|delete))?)?$#', $path, $r)) {
+  if (preg_match('#^/staff/phleb/orders/([^/]+)/(vials|selfie)(?:/([^/]+)(?:/(photo|delete))?)?$#', $path, $r)) {
     need($s, 'phleb'); $me = $s['id']; $code = rawurldecode($r[1]); $kind = $r[2]; $vid = $r[3] ?? ''; $act = $r[4] ?? '';
     if ($kind === 'vials' && $vid === '' && $m === 'GET') {
       $o = one("SELECT * FROM orders WHERE code=? AND kind='home'", [$code]); if (!$o || $o['ph_id'] !== $me) throw new HttpErr(404, 'Visit not found.'); out(vialState($o));
