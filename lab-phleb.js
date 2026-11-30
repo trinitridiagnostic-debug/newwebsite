@@ -54,6 +54,25 @@
         });
       }).catch(function (e) { box.textContent = ''; box.appendChild(el('p', { class: 'msg err', text: e.message })); });
     }
+    function offerCtl(p) {
+      if (!canEdit) return null;
+      var base = '/staff/phlebotomists/' + encodeURIComponent(p.id) + '/offer', box = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end' });
+      function pick() {
+        var inp = el('input', { type: 'file', accept: 'application/pdf,.pdf' }); inp.style.display = 'none'; document.body.appendChild(inp);
+        inp.onchange = function () {
+          var f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
+          if (f.size > 3000000) { toast('The PDF is too big. Keep it under 3 MB.'); return; }
+          var rd = new FileReader(); rd.onload = function () { toast('Uploading...'); api('POST', base, { file: rd.result }).then(function () { toast('Offer letter uploaded'); load(); }).catch(function (e) { toast(e.message); }); }; rd.readAsDataURL(f);
+        };
+        inp.click();
+      }
+      if (p.offer) {
+        box.appendChild(btn('Download offer letter', 'ghost', function () { api('GET', base, undefined, { blob: true }).then(function (b) { var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'Offer-letter-' + p.name.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 20000); }).catch(function (e) { toast(e.message); }); }));
+        box.appendChild(btn('Replace', 'ghost', pick));
+        box.appendChild(btn('Remove', 'ghost', function () { L.confirmBox('Remove the offer letter of ' + p.name + '?', 'Remove', function () { api('POST', base + '/delete').then(function () { toast('Removed'); load(); }).catch(function (e) { toast(e.message); }); }); }));
+      } else box.appendChild(btn('Upload offer letter', '', pick));
+      return box;
+    }
     function counts() { var c = {}; rows.forEach(function (p) { if (p.active && p.district) c[p.district] = (c[p.district] || 0) + 1; }); return c; }
     function draw() {
       var act = rows.filter(function (p) { return p.active; }), c = counts(), keys = Object.keys(c).sort(), noLoc = act.filter(function (p) { return !p.district; }).length;
@@ -72,7 +91,7 @@
       listBox.textContent = '';
       if (!shown.length) { listBox.appendChild(el('div', { class: 'empty', text: rows.length ? 'No phlebotomists match.' : 'No phlebotomists yet. Add the first one.' })); return; }
       var trs = shown.map(function (p) {
-        return el('tr', null, [el('td', null, [el('b', { text: p.name }), el('div', { class: 'note', text: '@' + p.username })]), el('td', { text: p.mobile || '-' }), el('td', { text: p.district || '-' }), el('td', { text: p.taluka || '-' }),
+        return el('tr', null, [el('td', null, [el('div', { style: 'display:flex;justify-content:space-between;align-items:flex-start;gap:12px' }, [el('div', null, [el('b', { text: p.name }), el('div', { class: 'note', text: '@' + p.username })]), offerCtl(p)])]), el('td', { text: p.mobile || '-' }), el('td', { text: p.district || '-' }), el('td', { text: p.taluka || '-' }),
           el('td', null, [el('span', { class: 'badge2 b-' + (p.active ? (p.on_leave ? 'booked' : 'completed') : 'cancelled'), text: p.active ? (p.on_leave ? 'On leave today' : 'Active') : 'Inactive' })]),
           el('td', { class: 'num', text: p.served + ' done / ' + p.open + ' open' }),
           el('td', null, [btn('Schedule' + (p.active ? ' (' + p.sched_set + '/8)' : ''), 'ghost', function () { schedule(p); })]),

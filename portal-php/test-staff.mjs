@@ -265,7 +265,16 @@ try {
     const pid = (await call('GET', '/staff/me', { token: PH1 })).j.staff.id;
     r = await call('GET', `/staff/phlebotomists/${pid}/schedule`, { token: TECH }); ok(r.s === 200 && r.j.days[0].state === 'yes' && r.j.days[7].state === 'no', 'lab sees the phlebotomist schedule');
     ok((await call('GET', '/staff/phlebotomists', { token: A })).j.phlebotomists.find((x) => x.id === pid).sched_set === 2, 'list shows how many days are set');
-    ok((await call('GET', `/staff/phlebotomists/${pid}/schedule`, { token: PH1 })).s === 403, 'phlebotomist cannot use the lab schedule route'); }
+    ok((await call('GET', `/staff/phlebotomists/${pid}/schedule`, { token: PH1 })).s === 403, 'phlebotomist cannot use the lab schedule route');
+    const PDF = 'data:application/pdf;base64,' + Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(600, 32)]).toString('base64');
+    ok((await call('GET', '/staff/phleb/offer', { token: PH1 })).s === 404, 'no offer letter yet');
+    ok((await call('POST', `/staff/phlebotomists/${pid}/offer`, { token: A, body: { file: 'data:application/pdf;base64,AAAA' } })).s === 400, 'invalid PDF refused');
+    ok((await call('POST', `/staff/phlebotomists/${pid}/offer`, { token: TECH, body: { file: PDF } })).s === 403, 'technician cannot upload an offer letter');
+    ok((await call('POST', `/staff/phlebotomists/${pid}/offer`, { token: A, body: { file: PDF } })).s === 200, 'admin uploads the offer letter');
+    ok((await call('GET', '/staff/phlebotomists', { token: A })).j.phlebotomists.find((x) => x.id === pid).offer === true, 'list shows the offer letter exists');
+    { const f = await fetch(B + '/staff/phleb/offer', { headers: { Authorization: 'Bearer ' + PH1, Origin: ORIGIN } }); ok(f.status === 200 && f.headers.get('content-type') === 'application/pdf', 'phlebotomist downloads own offer letter'); }
+    ok((await call('GET', '/staff/phleb/offer', { token: PH2 })).s === 404, 'other phlebotomist has no offer letter');
+    ok((await call('POST', `/staff/phlebotomists/${pid}/offer/delete`, { token: A })).s === 200 && (await call('GET', '/staff/phleb/offer', { token: PH1 })).s === 404, 'offer letter removed'); }
   // ---- phlebotomists tab: list/add/edit/delete with district + taluk
   r = await call('POST', '/staff/phlebotomists', { token: A, body: { name: 'Ravi Gadag', username: 'ravi.g', password: 'Phleb#2026', mobile: '98450 12345', district: 'Gadag', taluka: 'Ron' } }); ok(r.s === 201 && r.j.phlebotomist.district === 'Gadag' && r.j.phlebotomist.mobile === '9845012345', 'admin adds a phlebotomist with district and taluk');
   const rid = r.j.phlebotomist.id;

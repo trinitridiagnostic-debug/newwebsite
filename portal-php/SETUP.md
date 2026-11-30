@@ -152,3 +152,6 @@ Whenever a home-collection order is created (by the lab, from a website booking,
     'aisensy_booking_campaign' => 'booking_confirmation2',
 
 The template has 5 variables in this order: {{1}} patient name, {{2}} booking ID, {{3}} date, {{4}} time slot, {{5}} address. The "Download Your App" button stays a fixed link set in the template. If the visit time is not set yet, date and time show "To be confirmed".
+
+## Phlebotomist offer letters
+In the lab console, Phlebotomists page, each phlebotomist has an "Upload offer letter" button at the right of the name (PDF, up to 3 MB; admin only). After uploading you can Download, Replace or Remove it. The phlebotomist downloads their own letter from the "Offer letter" tile in the phlebo app. Files are kept privately in `storage/offers`.

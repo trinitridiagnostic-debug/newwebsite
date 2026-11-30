@@ -27,6 +27,11 @@ function setVisit($id, $b) {
   if (!$sets) return; $args[] = $id; q('UPDATE orders SET ' . implode(', ', $sets) . ' WHERE id=?', $args);
 }
 function phOnLeave($sid, $day) { return (bool)one('SELECT 1 AS x FROM leaves WHERE staff_id=? AND from_d<=? AND to_d>=?', [$sid, $day, $day]); }
+function offerFile($id) { $d = cfg()['storage_dir'] . '/offers'; if (!is_dir($d)) @mkdir($d, 0775, true); return $d . '/' . preg_replace('/[^A-Za-z0-9]/', '', (string)$id) . '.pdf'; }
+function offerSend($id, $name) {
+  $f = offerFile($id); if (!is_file($f)) throw new HttpErr(404, 'No offer letter has been uploaded yet.');
+  header('Content-Type: application/pdf'); header('Content-Disposition: attachment; filename="Offer-letter-' . preg_replace('/[^A-Za-z0-9]+/', '-', (string)$name) . '.pdf"'); header('Cache-Control: private, no-store'); header('Content-Length: ' . filesize($f)); readfile($f); exit;
+}
 function phToday() { return (new DateTime('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d'); }
 function phDay($v) { $v = (string)$v; $d = DateTime::createFromFormat('Y-m-d', $v); if (!$d || $d->format('Y-m-d') !== $v) throw bad('Choose a valid date.'); return $v; }
 
@@ -60,6 +65,7 @@ function phlebRoutes($path, $m, $s) {
   /* ---------- the phlebotomist's own screens ---------- */
   if (strpos($path, '/staff/phleb/') === 0) {
     need($s, 'phleb'); $me = $s['id'];
+    if ($path === '/staff/phleb/offer' && $m === 'GET') { offerSend($me, $s['name']); }
     if ($path === '/staff/phleb/home' && $m === 'GET') {
       $c = function ($sql, $a = []) { $r = one($sql, $a); return (int)$r['n']; };
       out(['name' => $s['name'], 'orders' => $c("SELECT COUNT(*) AS n FROM orders WHERE kind='home' AND ph_id=? AND ph_status IN ('assigned','accepted','started')", [$me]),
@@ -163,13 +169,23 @@ function phlebRoutes($path, $m, $s) {
     $pv = function ($x) {
       $n = one("SELECT COUNT(*) AS n FROM orders WHERE ph_id=? AND ph_status='collected'", [$x['id']]); $o = one("SELECT COUNT(*) AS n FROM orders WHERE ph_id=? AND status='booked' AND (ph_status IS NULL OR ph_status<>'collected')", [$x['id']]);
       return ['id' => $x['id'], 'name' => $x['name'], 'username' => $x['username'], 'mobile' => (string)($x['mobile'] ?? ''), 'district' => (string)($x['district'] ?? ''), 'taluka' => (string)($x['taluka'] ?? ''),
-        'sched_set' => (int)one('SELECT COUNT(*) AS n FROM availability WHERE staff_id=? AND day>=? AND day<=?', [$x['id'], phAddDays(phToday(), 1), phAddDays(phToday(), PH_AHEAD)])['n'], 'active' => (int)$x['active'] === 1, 'on_leave' => phOnLeave($x['id'], phToday()), 'served' => (int)$n['n'], 'open' => (int)$o['n'], 'created' => (int)$x['created']];
+        'sched_set' => (int)one('SELECT COUNT(*) AS n FROM availability WHERE staff_id=? AND day>=? AND day<=?', [$x['id'], phAddDays(phToday(), 1), phAddDays(phToday(), PH_AHEAD)])['n'], 'active' => (int)$x['active'] === 1, 'offer' => is_file(offerFile($x['id'])), 'on_leave' => phOnLeave($x['id'], phToday()), 'served' => (int)$n['n'], 'open' => (int)$o['n'], 'created' => (int)$x['created']];
     };
     $loc = function ($b) {
       $d = clean(field($b, 'district'), 40); $t = clean(field($b, 'taluka'), 40); $mob = preg_replace('/\D/', '', (string)field($b, 'mobile')); $mob = strlen($mob) >= 10 ? substr($mob, -10) : $mob;
       if ($mob !== '' && !preg_match('/^[6-9]\d{9}$/', $mob)) throw bad('Enter a valid 10-digit mobile number.');
       return [$mob, $d, $t];
     };
+    if (preg_match('#^/staff/phlebotomists/([^/]+)/offer(?:/(delete))?$#', $path, $r)) {
+      need($s, 'staff'); $ph = one("SELECT id, name FROM staff WHERE id=? AND role='phlebotomist'", [rawurldecode($r[1])]); if (!$ph) throw new HttpErr(404, 'Phlebotomist not found.');
+      if ($m === 'GET') offerSend($ph['id'], $ph['name']);
+      if ($m === 'POST' && ($r[2] ?? '') === 'delete') { @unlink(offerFile($ph['id'])); out(['ok' => true]); }
+      if ($m === 'POST') {
+        if (!preg_match('#^data:application/pdf;base64,([A-Za-z0-9+/=]+)$#', (string)field(body(5000000), 'file'), $mm)) throw bad('Choose a PDF file.');
+        $raw = base64_decode($mm[1], true); if ($raw === false || strlen($raw) < 200 || substr($raw, 0, 4) !== '%PDF') throw bad('That file is not a valid PDF.'); if (strlen($raw) > 3500000) throw bad('The PDF is too big. Keep it under 3 MB.');
+        if (@file_put_contents(offerFile($ph['id']), $raw, LOCK_EX) === false) throw new Exception('Cannot save the file.'); out(['ok' => true]);
+      }
+    }
     if ($path === '/staff/phlebotomists' && $m === 'GET') { need($s, 'assign'); out(['phlebotomists' => array_map($pv, all("SELECT * FROM staff WHERE role='phlebotomist' ORDER BY name"))]); }
     if ($m === 'GET' && preg_match('#^/staff/phlebotomists/([^/]+)/schedule$#', $path, $r)) {
       need($s, 'assign'); $x = one("SELECT id, name FROM staff WHERE id=? AND role='phlebotomist'", [rawurldecode($r[1])]); if (!$x) throw new HttpErr(404, 'Phlebotomist not found.');
