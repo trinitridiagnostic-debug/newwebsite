@@ -276,8 +276,10 @@ try {
     ok((await call('GET', '/staff/phleb/offer', { token: PH2 })).s === 404, 'other phlebotomist has no offer letter');
     ok((await call('POST', `/staff/phlebotomists/${pid}/offer/delete`, { token: A })).s === 200 && (await call('GET', '/staff/phleb/offer', { token: PH1 })).s === 404, 'offer letter removed'); }
   // ---- phlebotomists tab: list/add/edit/delete with district + taluk
-  r = await call('POST', '/staff/phlebotomists', { token: A, body: { name: 'Ravi Gadag', username: 'ravi.g', password: 'Phleb#2026', mobile: '98450 12345', district: 'Gadag', taluka: 'Ron' } }); ok(r.s === 201 && r.j.phlebotomist.district === 'Gadag' && r.j.phlebotomist.mobile === '9845012345', 'admin adds a phlebotomist with district and taluk');
+  r = await call('POST', '/staff/phlebotomists', { token: A, body: { name: 'Ravi Gadag', username: 'ravi.g', password: 'Phleb#2026', mobile: '98450 12345', district: 'Gadag', taluka: 'Ron', pincode: '582 101' } }); ok(r.s === 201 && r.j.phlebotomist.pincode === '582101' && r.j.phlebotomist.district === 'Gadag' && r.j.phlebotomist.mobile === '9845012345', 'admin adds a phlebotomist with district and taluk');
   const rid = r.j.phlebotomist.id;
+  ok((await call('POST', '/staff/phlebotomists', { token: A, body: { name: 'No Pin', username: 'nopin1', password: 'Phleb#2026' } })).s === 400, 'PIN code is required for a new phlebotomist');
+  ok((await call('POST', '/staff/phlebotomists', { token: A, body: { name: 'Bad Pin', username: 'nopin2', password: 'Phleb#2026', pincode: '12345' } })).s === 400, '5-digit PIN code refused');
   ok((await call('POST', '/staff/phlebotomists', { token: A, body: { name: 'Dup', username: 'ravi.g', password: 'Phleb#2026' } })).s === 400, 'duplicate username refused');
   ok((await call('POST', '/staff/phlebotomists', { token: TECH, body: { name: 'Nope Nope', username: 'nope1', password: 'Phleb#2026' } })).s === 403, 'technician cannot add');
   r = await call('GET', '/staff/phlebotomists', { token: TECH }); ok(r.s === 200 && r.j.phlebotomists.length === 3 && r.j.phlebotomists.some((x) => x.taluka === 'Ron'), 'technician can see the list');

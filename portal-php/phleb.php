@@ -168,9 +168,10 @@ function phlebRoutes($path, $m, $s) {
   if (strpos($path, '/staff/phlebotomists') === 0) {
     $pv = function ($x) {
       $n = one("SELECT COUNT(*) AS n FROM orders WHERE ph_id=? AND ph_status='collected'", [$x['id']]); $o = one("SELECT COUNT(*) AS n FROM orders WHERE ph_id=? AND status='booked' AND (ph_status IS NULL OR ph_status<>'collected')", [$x['id']]);
-      return ['id' => $x['id'], 'name' => $x['name'], 'username' => $x['username'], 'mobile' => (string)($x['mobile'] ?? ''), 'district' => (string)($x['district'] ?? ''), 'taluka' => (string)($x['taluka'] ?? ''),
+      return ['id' => $x['id'], 'name' => $x['name'], 'username' => $x['username'], 'mobile' => (string)($x['mobile'] ?? ''), 'district' => (string)($x['district'] ?? ''), 'taluka' => (string)($x['taluka'] ?? ''), 'pincode' => (string)($x['pincode'] ?? ''),
         'sched_set' => (int)one('SELECT COUNT(*) AS n FROM availability WHERE staff_id=? AND day>=? AND day<=?', [$x['id'], phAddDays(phToday(), 1), phAddDays(phToday(), PH_AHEAD)])['n'], 'active' => (int)$x['active'] === 1, 'offer' => is_file(offerFile($x['id'])), 'on_leave' => phOnLeave($x['id'], phToday()), 'served' => (int)$n['n'], 'open' => (int)$o['n'], 'created' => (int)$x['created']];
     };
+    $pin6 = function ($b, $need) { $v = preg_replace('/\D/', '', (string)field($b, 'pincode')); if ($v === '' && !$need) return ''; if (!preg_match('/^[1-9]\d{5}$/', $v)) throw bad('Enter the 6-digit PIN code.'); return $v; };
     $loc = function ($b) {
       $d = clean(field($b, 'district'), 40); $t = clean(field($b, 'taluka'), 40); $mob = preg_replace('/\D/', '', (string)field($b, 'mobile')); $mob = strlen($mob) >= 10 ? substr($mob, -10) : $mob;
       if ($mob !== '' && !preg_match('/^[6-9]\d{9}$/', $mob)) throw bad('Enter a valid 10-digit mobile number.');
@@ -193,9 +194,9 @@ function phlebRoutes($path, $m, $s) {
     }
     if ($path === '/staff/phlebotomists' && $m === 'POST') {
       need($s, 'staff'); $b = body(); $user = cleanUser(field($b, 'username')); $name = clean(field($b, 'name'), 60); $pw = (string)field($b, 'password'); list($mob, $d, $t) = $loc($b);
-      if (mb_strlen($name) < 2) throw bad('Enter the name.'); validPassword($pw);
+      $pc = $pin6($b, true); if (mb_strlen($name) < 2) throw bad('Enter the name.'); validPassword($pw);
       if (one('SELECT 1 AS x FROM staff WHERE username=?', [$user])) throw bad('That username is taken.');
-      $id = rnd(9); q("INSERT INTO staff (id, username, name, role, title, hash, active, created, mobile, district, taluka) VALUES (?,?,?,?,?,?,1,?,?,?,?)", [$id, $user, $name, 'phlebotomist', 'Phlebotomist', password_hash($pw, PASSWORD_DEFAULT), nowms(), $mob, $d, $t]);
+      $id = rnd(9); q("INSERT INTO staff (id, username, name, role, title, hash, active, created, mobile, district, taluka) VALUES (?,?,?,?,?,?,1,?,?,?,?)", [$id, $user, $name, 'phlebotomist', 'Phlebotomist', password_hash($pw, PASSWORD_DEFAULT), nowms(), $mob, $d, $t]); q('UPDATE staff SET pincode=? WHERE id=?', [$pc, $id]);
       out(['phlebotomist' => $pv(one('SELECT * FROM staff WHERE id=?', [$id]))], 201);
     }
     if ($m === 'POST' && preg_match('#^/staff/phlebotomists/([^/]+?)(?:/(delete))?$#', $path, $r)) {
@@ -206,7 +207,7 @@ function phlebRoutes($path, $m, $s) {
       }
       $b = body(); list($mob, $d, $t) = $loc($b); $name = isset($b['name']) ? clean($b['name'], 60) : $x['name']; if (mb_strlen($name) < 2) throw bad('Enter the name.');
       $active = isset($b['active']) ? ($b['active'] ? 1 : 0) : (int)$x['active'];
-      q('UPDATE staff SET name=?, mobile=?, district=?, taluka=?, active=? WHERE id=?', [$name, $mob, $d, $t, $active, $x['id']]);
+      q('UPDATE staff SET name=?, mobile=?, district=?, taluka=?, active=?, pincode=? WHERE id=?', [$name, $mob, $d, $t, $active, $pin6($b, false), $x['id']]);
       if (!empty($b['password'])) { validPassword((string)$b['password']); q('UPDATE staff SET hash=? WHERE id=?', [password_hash((string)$b['password'], PASSWORD_DEFAULT), $x['id']]); }
       out(['phlebotomist' => $pv(one('SELECT * FROM staff WHERE id=?', [$x['id']]))]);
     }

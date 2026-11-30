@@ -15,12 +15,14 @@
     p = p || {};
     var name = el('input', { value: p.name || '', maxlength: '60', placeholder: 'Full name' }), mob = el('input', { value: p.mobile || '', inputmode: 'tel', maxlength: '10', placeholder: '10-digit mobile' }),
       user = el('input', { value: p.username || '', maxlength: '30', placeholder: 'Login username', autocapitalize: 'off' }), pw = el('input', { type: 'text', placeholder: p.id ? 'Leave empty to keep the same' : 'At least 8 characters', autocomplete: 'off' }),
+      pc = el('input', { value: p.pincode || '', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit PIN code' }),
       loc = locPicker(p.district || '', p.taluka || ''), act = el('select', null, [el('option', { value: '1', text: 'Active', selected: p.active !== false }), el('option', { value: '0', text: 'Inactive (cannot log in)', selected: p.active === false })]);
     mob.addEventListener('input', function () { mob.value = mob.value.replace(/\D/g, '').slice(0, 10); });
+    pc.addEventListener('input', function () { pc.value = pc.value.replace(/\D/g, '').slice(0, 6); });
     if (p.id) user.disabled = true;
     var ms = el('span', 'msg');
-    var node = el('div', 'form2', [fld('Name', name, 'full'), fld('Mobile', mob), fld('Username', user), fld('District', loc.ds), fld('Taluk', loc.ts), fld(p.id ? 'New password' : 'Password', pw), p.id ? fld('Status', act) : null, ms]);
-    return { node: node, ms: ms, body: function () { var b = { name: name.value, mobile: mob.value, district: loc.ds.value, taluka: loc.ts.value, password: pw.value }; if (!p.id) b.username = user.value; else b.active = act.value === '1'; if (!b.password) delete b.password; return b; } };
+    var node = el('div', 'form2', [fld('Name', name, 'full'), fld('Mobile', mob), fld('Username', user), fld('District', loc.ds), fld('Taluk', loc.ts), fld('PIN code', pc), fld(p.id ? 'New password' : 'Password', pw), p.id ? fld('Status', act) : null, ms]);
+    return { node: node, ms: ms, body: function () { var b = { name: name.value, mobile: mob.value, district: loc.ds.value, taluka: loc.ts.value, pincode: pc.value, password: pw.value }; if (!p.id) b.username = user.value; else b.active = act.value === '1'; if (!b.password) delete b.password; return b; } };
   }
   L.views.phlebs = function (page, _a, done) {
     var rows = [], fd = '', ft = '', fs = '', canEdit = can('staff'), sumBox = el('div'), listBox = el('div');
@@ -91,13 +93,13 @@
       listBox.textContent = '';
       if (!shown.length) { listBox.appendChild(el('div', { class: 'empty', text: rows.length ? 'No phlebotomists match.' : 'No phlebotomists yet. Add the first one.' })); return; }
       var trs = shown.map(function (p) {
-        return el('tr', null, [el('td', null, [el('div', { style: 'display:flex;justify-content:space-between;align-items:flex-start;gap:12px' }, [el('div', null, [el('b', { text: p.name }), el('div', { class: 'note', text: '@' + p.username })]), offerCtl(p)])]), el('td', { text: p.mobile || '-' }), el('td', { text: p.district || '-' }), el('td', { text: p.taluka || '-' }),
+        return el('tr', null, [el('td', null, [el('div', { style: 'display:flex;justify-content:space-between;align-items:flex-start;gap:12px' }, [el('div', null, [el('b', { text: p.name }), el('div', { class: 'note', text: '@' + p.username })]), offerCtl(p)])]), el('td', { text: p.mobile || '-' }), el('td', { text: p.district || '-' }), el('td', { text: p.taluka || '-' }), el('td', { text: p.pincode || '-' }),
           el('td', null, [el('span', { class: 'badge2 b-' + (p.active ? (p.on_leave ? 'booked' : 'completed') : 'cancelled'), text: p.active ? (p.on_leave ? 'On leave today' : 'Active') : 'Inactive' })]),
           el('td', { class: 'num', text: p.served + ' done / ' + p.open + ' open' }),
           el('td', null, [btn('Schedule' + (p.active ? ' (' + p.sched_set + '/8)' : ''), 'ghost', function () { schedule(p); })]),
           canEdit ? el('td', null, [btn('Edit', 'ghost', function () { edit(p); }), ' ', btn('Delete', 'ghost', function () { del(p); })]) : null]);
       });
-      listBox.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Name', 'Mobile', 'District', 'Taluk', 'Status', 'Visits', 'Advance schedule', canEdit ? '' : null].filter(function (h) { return h !== null; }).map(function (h) { return el('th', { text: h }); }))), el('tbody', null, trs)])));
+      listBox.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Name', 'Mobile', 'District', 'Taluk', 'PIN code', 'Status', 'Visits', 'Advance schedule', canEdit ? '' : null].filter(function (h) { return h !== null; }).map(function (h) { return el('th', { text: h }); }))), el('tbody', null, trs)])));
     }
     var search = el('input', { type: 'search', placeholder: 'Search name or mobile' }); search.addEventListener('input', function () { fs = search.value; draw(); });
     page.appendChild(el('div', 'row', [search, canEdit ? btn('Add phlebotomist', '', function () { edit(null); }) : null]));
