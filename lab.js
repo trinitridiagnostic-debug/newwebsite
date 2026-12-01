@@ -129,7 +129,7 @@
   function showApp(staff, token) {
     if (staff.role === 'doctor') { try { localStorage.setItem('trin.dr.tok', token); } catch (e) { } tok(null); location.replace('doctor.html'); return; }
     if (staff.role === 'phlebotomist') { try { localStorage.setItem('trin.ph.tok', token); } catch (e) { } tok(null); location.replace('phlebotomist.html'); return; }
-    ME = staff; TOKEN = token; tok(token); $('#auth').hidden = true; $('#app').hidden = false;
+    ME = staff; LAB.me = staff; TOKEN = token; tok(token); $('#auth').hidden = true; $('#app').hidden = false;
     $('#wn').textContent = ME.name; $('#wr').textContent = ROLES[ME.role] || ME.role;
     var menu = $('#menu'); menu.textContent = '';
     NAV.forEach(function (n) {
