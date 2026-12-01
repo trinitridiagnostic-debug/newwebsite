@@ -30,7 +30,7 @@
     var q = el('input', { type: 'search', placeholder: 'Search tests or packages (e.g. thyroid, CBC, HbA1c)', autocomplete: 'off' }), sugg = el('div', 'sugg', null); sugg.hidden = true;
     q.addEventListener('input', function () {
       var r = L.search(q.value); sugg.textContent = ''; sugg.hidden = !r.length;
-      r.forEach(function (t) { sugg.appendChild(el('button', { type: 'button', onclick: function () { addItem(t); } }, [el('span', { text: (t.pkg ? '[Package] ' : '') + t.name }), el('span', { text: inr(t.price) })])); });
+      r.forEach(function (t) { sugg.appendChild(el('button', { type: 'button', onclick: function () { addItem(t); } }, [el('span', { class: 'nw-sg' }, [window.TVIAL && TVIAL.node(t.name, 24), (t.pkg ? '[Package] ' : '') + t.name]), el('span', { text: inr(t.price) })])); });
     });
     function addItem(t) { if (items.some(function (x) { return x.key === t.key && x.name === t.name; })) { toast('Already added'); return; } items.push({ key: t.key, name: t.name, price: t.price }); q.value = ''; sugg.hidden = true; q.focus(); autoDisc(); draw(); }
     var chips = el('div', 'pkchips'); L.packages.forEach(function (p) { chips.appendChild(el('button', { type: 'button', text: p.name + ' ' + inr(p.price), onclick: function () { addItem(p); } })); });
@@ -48,13 +48,13 @@
       tbody.textContent = '';
       items.forEach(function (it, i) {
         var pr = el('input', { type: 'number', min: 0, value: it.price, style: 'width:100px', 'aria-label': 'Price' }); pr.addEventListener('input', function () { it.price = Math.max(0, num(pr.value)); autoDisc(); sumDraw(); });
-        tbody.appendChild(el('tr', null, [el('td', { text: it.name }), el('td', 'num', pr), el('td', 'num', el('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + it.name, text: '×', onclick: function () { items.splice(i, 1); autoDisc(); draw(); } }))]));
+        tbody.appendChild(el('tr', 'nw-row', [el('td', null, [window.TVIAL && TVIAL.node(it.name, 30), ' ' + it.name]), el('td', 'num', pr), el('td', 'num', el('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + it.name, text: '×', onclick: function () { items.splice(i, 1); autoDisc(); draw(); } }))]));
       });
       if (!items.length) tbody.appendChild(el('tr', null, el('td', { colspan: 3, class: 'empty', text: 'No tests added yet.' })));
       memBtn.hidden = !pct || !items.length; memBtn.textContent = 'Apply ' + pct + '% member discount'; sumDraw();
     }
     function sumDraw() { var t = totals(); sum.textContent = ''; add(sum, [el('span', { text: 'Sub total' }), el('b', { text: inr(t.s) }), el('span', { text: 'Discount' }), el('b', { text: '- ' + inr(t.d) }), el('span', 'gt', 'Total'), el('b', { class: 'gt', text: inr(t.t) }), el('span', { text: 'Paid now' }), el('b', { text: inr(t.p) }), el('span', { text: 'Balance due' }), el('b', { style: t.due > 0 ? 'color:#b3261e' : '', text: inr(t.due) })]); }
-    var ms = el('span', 'msg'), go = btn('Create order', '', create);
+    var ms = el('span', 'msg'), go = btn('Create order', 'nw-go', create);
     function create() {
       var m = L.mob(mobile.value); if (m.length !== 10) return say(ms, 'Enter a valid 10-digit mobile number.', 'err'); if (name.value.trim().length < 2) return say(ms, 'Enter the patient name.', 'err'); if (!items.length) return say(ms, 'Add at least one test.', 'err');
       var dr = docp.get(); if (dr.mobile && dr.mobile.length !== 10) return say(ms, 'Enter a valid 10-digit doctor mobile number.', 'err'); if (!dr.name && !dr.mobile && docp.node.querySelector('select').value === 'other') return say(ms, 'Enter the doctor name.', 'err');
@@ -81,10 +81,10 @@
         el('p', { class: 'note', text: 'Check the details below, add or change tests, then create the order. The booking is marked done automatically.' + (left.length ? ' Not matched to the price list, add them yourself: ' + left.join(', ') + '.' : '') })]));
       lookup();
     }
-    page.appendChild(el('div', 'card', [el('h2', { text: '1. Patient' }), el('div', 'form2', [fld('Mobile number', mobile), fld('Patient name', name), fld('Age', age), fld('Sex', sex), fld('Referred by', docp.node), fld('Collection', kind), (function () { var a = fld('Home collection address', addr, 'full'), t = fld('Visit date and time', vtime, 'full'), pf = fld('Assign to phlebotomist', phsel, 'full'); pf.hidden = true; function sh() { a.hidden = t.hidden = kind.value !== 'home'; pf.hidden = kind.value !== 'home' || !can('assign') || phsel.options.length < 2; } kind.addEventListener('change', sh); sh(); L.homeFields = sh; if (can('assign')) api('GET', '/staff/phlebs').then(function (d) { (d.phlebs || []).forEach(function (p) { phsel.appendChild(el('option', { value: p.id, text: p.name })); }); sh(); }).catch(function () { }); return el('div', 'full', [a, t, pf]); })(), fld('Notes', notes, 'full'), info])]));
-    page.appendChild(el('div', 'card', [el('h2', { text: '2. Tests' }), fld('Add test or package', q), sugg, el('p', { class: 'upd', text: 'Quick packages:' }), chips, custom,
+    page.appendChild(el('div', 'card nw nw1', [el('h2', 'nw-h', [el('span', 'nw-n', '1'), ' Patient']), el('div', 'form2', [fld('Mobile number', mobile), fld('Patient name', name), fld('Age', age), fld('Sex', sex), fld('Referred by', docp.node), fld('Collection', kind), (function () { var a = fld('Home collection address', addr, 'full'), t = fld('Visit date and time', vtime, 'full'), pf = fld('Assign to phlebotomist', phsel, 'full'); pf.hidden = true; function sh() { a.hidden = t.hidden = kind.value !== 'home'; pf.hidden = kind.value !== 'home' || !can('assign') || phsel.options.length < 2; } kind.addEventListener('change', sh); sh(); L.homeFields = sh; if (can('assign')) api('GET', '/staff/phlebs').then(function (d) { (d.phlebs || []).forEach(function (p) { phsel.appendChild(el('option', { value: p.id, text: p.name })); }); sh(); }).catch(function () { }); return el('div', 'full', [a, t, pf]); })(), fld('Notes', notes, 'full'), info])]));
+    page.appendChild(el('div', 'card nw nw2', [el('h2', 'nw-h', [el('span', 'nw-n', '2'), ' Tests']), fld('Add test or package', q), sugg, el('p', { class: 'upd', text: 'Quick packages:' }), chips, custom,
       el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Test' }), el('th', { class: 'num', text: 'Price' }), el('th')])), tbody]))]));
-    page.appendChild(el('div', 'card', [el('h2', { text: '3. Billing' }), el('div', 'filters', [fld('Discount (₹)', disc), memBtn, fld('Paid now (₹)', paid), fld('Payment mode', mode), btn('Paid in full', 'ghost', function () { paid.value = totals().t; draw(); })]), sum, el('div', 'row', [go, ms])]));
+    page.appendChild(el('div', 'card nw nw3', [el('h2', 'nw-h', [el('span', 'nw-n', '3'), ' Billing']), el('div', 'filters', [fld('Discount (₹)', disc), memBtn, fld('Paid now (₹)', paid), fld('Payment mode', mode), btn('Paid in full', 'ghost', function () { paid.value = totals().t; draw(); })]), sum, el('div', 'row', [go, ms])]));
     draw(); done(); mobile.focus();
   };
 
