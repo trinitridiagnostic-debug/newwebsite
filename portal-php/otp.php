@@ -58,7 +58,8 @@ function sendPinWhatsApp($o, $pin) {
     $GLOBALS['WA_ERR'] = '';
     $c = cfg(); if ($c['aisensy_key'] === '') return waFail('aisensy_key is empty in config.php.'); if (($c['aisensy_pin_campaign'] ?? '') === '') return waFail('aisensy_pin_campaign is empty in config.php. Set it to trinetri_collection_verification_new_1.');
     $payload = ['apiKey' => $c['aisensy_key'], 'campaignName' => $c['aisensy_pin_campaign'], 'destination' => '91' . $o['mobile'], 'userName' => $c['aisensy_name'],
-      'templateParams' => pinParams($o, $pin, (string)($c['aisensy_pin_params'] ?? 'name,code')), 'source' => 'trinetri-pin'];
+      'templateParams' => pinParams($o, $pin, (string)($c['aisensy_pin_params'] ?? 'code')), 'source' => 'trinetri-pin'];
+    if (!empty($c['aisensy_pin_button'])) $payload['buttons'] = [['type' => 'button', 'sub_type' => 'url', 'index' => 0, 'parameters' => [['type' => 'text', 'text' => (string)$pin]]]];   // the "Copy code" button of authentication templates
     list($st, $res) = httpPost(rtrim($c['aisensy_base'], '/') . '/campaign/t1/api/v2', ['Content-Type: application/json'], json_encode($payload));
     if ($st < 200 || $st >= 300) return waFail(waAiSensyError($st, $res));
     return true;
