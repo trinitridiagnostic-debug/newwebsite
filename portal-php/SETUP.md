@@ -158,3 +158,5 @@ In the lab console, Phlebotomists page, each phlebotomist has an "Upload offer l
 
 ## Verification PIN on WhatsApp (automatic)
 For every home-collection order the PIN goes straight to the customer on WhatsApp using the approved template **trinetri_collection_verification_new_1** (campaign name defaults to this; you can still override it with `aisensy_pin_campaign` in config.php). The manual "Send on WhatsApp" buttons are removed for home orders. "New PIN" on an order also sends the new PIN automatically.
+
+If the PIN template has a different number of variables than 2 (AiSensy error "Template params does not match the campaign"), tell the server which values it takes, in order, in config.php: `'aisensy_pin_params' => 'name,code',` (default). Other examples: `'code'` (only the PIN), `'code,name'`, `'name,code,order'` (order ID as third).

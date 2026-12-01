@@ -47,12 +47,18 @@ function waAiSensyError($st, $res) {
   if ($st === 401 || $st === 403) return 'AiSensy refused the API key (' . $st . '). Check aisensy_key in config.php.';
   return 'AiSensy answered ' . $st . ($m !== '' ? ': ' . $m : '') . '. Check that the campaign name is exact, is live, and has the same number of variables.';
 }
+/* Which values the PIN template takes, in order: aisensy_pin_params = 'name,code' (default), 'code', 'code,name', 'name,code,order' ... */
+function pinParams($o, $pin, $spec) {
+  $map = ['name' => waText($o['name'] ?? 'Customer', 60), 'code' => (string)$pin, 'pin' => (string)$pin, 'order' => (string)($o['code'] ?? '-'), 'mobile' => (string)($o['mobile'] ?? '-')]; $out = [];
+  foreach (explode(',', $spec) as $k) { $k = strtolower(trim($k)); if (isset($map[$k])) $out[] = $map[$k]; }
+  return $out ?: [$map['name'], $map['code']];
+}
 function sendPinWhatsApp($o, $pin) {
   try {
     $GLOBALS['WA_ERR'] = '';
     $c = cfg(); if ($c['aisensy_key'] === '') return waFail('aisensy_key is empty in config.php.'); if (($c['aisensy_pin_campaign'] ?? '') === '') return waFail('aisensy_pin_campaign is empty in config.php. Set it to trinetri_collection_verification_new_1.');
     $payload = ['apiKey' => $c['aisensy_key'], 'campaignName' => $c['aisensy_pin_campaign'], 'destination' => '91' . $o['mobile'], 'userName' => $c['aisensy_name'],
-      'templateParams' => [waText($o['name'] ?: 'Customer', 60), (string)$pin], 'source' => 'trinetri-pin'];
+      'templateParams' => pinParams($o, $pin, (string)($c['aisensy_pin_params'] ?? 'name,code')), 'source' => 'trinetri-pin'];
     list($st, $res) = httpPost(rtrim($c['aisensy_base'], '/') . '/campaign/t1/api/v2', ['Content-Type: application/json'], json_encode($payload));
     if ($st < 200 || $st >= 300) return waFail(waAiSensyError($st, $res));
     return true;
