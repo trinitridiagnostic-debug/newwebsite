@@ -205,7 +205,7 @@ try {
   const PH1 = await login('ph1'), PH2 = await login('ph2'); ok(PH1 && PH2, 'phlebotomists log in');
   const slot = Date.now() + 3600000;
   r = await call('POST', '/staff/orders', { token: REC, body: { name: 'Linga Gouda', mobile: '9811111111', kind: 'home', address: 'Nandishwar Nagar, Gadag', slot, tests: [{ name: 'LIPID PROFILE', price: 250 }] } });
-  ok(r.j.pin_sent === false && /aisensy_key/.test(r.j.pin_error), 'home order reports why the PIN was not sent on WhatsApp');
+  ok(r.j.pin_sent === false && /aisensy_key/.test(r.j.pin_error), 'every new order reports why the PIN was not sent on WhatsApp');
   ok(r.s === 201 && r.j.order.addr === 'Nandishwar Nagar, Gadag' && r.j.order.slot_at === slot && r.j.order.kind === 'home', 'home order keeps address and visit time'); const hc = r.j.order.code, hpin = r.j.pin;
   ok((await call('GET', '/staff/phleb/home', { token: TECH })).s === 403 && (await call('GET', '/staff/orders', { token: PH1 })).s === 403, 'roles are separated both ways');
   r = await call('GET', '/staff/dashboard?since=0', { token: REC }); ok(r.j.visits.unassigned === 1, 'dashboard counts unassigned visits');

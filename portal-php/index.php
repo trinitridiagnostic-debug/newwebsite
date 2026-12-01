@@ -379,7 +379,8 @@ function lab($path, $m) {
     $id = rnd(9); $now = nowms();
     q('INSERT INTO orders (id, code, mobile, name, tests, amount, status, times, created, pin_hash) VALUES (?,?,?,?,?,?,?,?,?,?)',
       [$id, $code, $mobile, clean(field($b, 'name'), 60), json_encode($tests, JSON_UNESCAPED_UNICODE), max(0, (int)round($amt)), 'booked', json_encode(['booked' => $now]), $now, pinHash($code, $pin)]);
-    out(['order' => orderView(one('SELECT * FROM orders WHERE id=?', [$id])), 'pin' => $pin], 201);
+    require_once __DIR__ . '/otp.php'; $sent = sendPinWhatsApp(['name' => clean(field($b, 'name'), 60), 'mobile' => $mobile], $pin);
+    out(['order' => orderView(one('SELECT * FROM orders WHERE id=?', [$id])), 'pin' => $pin, 'pin_sent' => $sent], 201);
   }
   if ($m === 'POST' && preg_match('#^/lab/orders/([^/]+)/status$#', $path, $r)) {
     $o = labOrder($r[1]); $st = strtolower(clean(field(body(), 'status'), 20));
