@@ -533,7 +533,7 @@ function staff($path, $m) {
     $from = $since - 29 * 86400000; $to = $since + 86400000; $sm = summary($from, $to, $tz);
     $kinds = ['walk-in' => 0, 'home' => 0]; foreach (all('SELECT kind, COUNT(*) AS n FROM orders WHERE created>=? AND created<? GROUP BY kind', [$from, $to]) as $r) $kinds[$r['kind'] === 'home' ? 'home' : 'walk-in'] += (int)$r['n'];
     $st = []; foreach (all('SELECT status, COUNT(*) AS n FROM orders WHERE created>=? AND created<? GROUP BY status', [$from, $to]) as $r) $st[$r['status']] = (int)$r['n'];
-    $paidDay = []; foreach (all('SELECT amount, created FROM payments WHERE created>=? AND created<?', [$from, $to]) as $r) { $d = (int)floor(((int)$r['created'] + $tz * 60000) / 86400000); $paidDay[$d] = ($paidDay[$d] ?? 0) + (int)$r['amount']; }
+    $paidDay = []; foreach (all('SELECT paid, created FROM orders WHERE created>=? AND created<?', [$from, $to]) as $r) { $d = (int)floor(((int)$r['created'] + $tz * 60000) / 86400000); $paidDay[$d] = ($paidDay[$d] ?? 0) + (int)$r['paid']; }
     out(['day0' => (int)floor(($since + $tz * 60000) / 86400000), 'by_day' => $sm['by_day'], 'paid_day' => (object)$paidDay, 'top_tests' => array_slice($sm['top_tests'], 0, 8), 'by_mode' => (object)$sm['by_mode'], 'kinds' => $kinds, 'status30' => (object)$st, 'orders30' => $sm['orders'], 'billed30' => $sm['billed'], 'paid30' => $sm['paid']]);
   }
   if ($path === '/staff/dashboard' && $m === 'GET') {

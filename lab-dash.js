@@ -33,13 +33,13 @@
     return d;
   }
   function lineChart(days, series) {   /* series: [{key,label,color}] */
-    var W = 640, H = 230, pl = 44, pr = 12, pt = 14, pb = 28, mx = 1;
+    var NARROW = window.innerWidth < 600, W = NARROW ? 340 : 640, H = NARROW ? 220 : 230, pl = NARROW ? 36 : 44, pr = 12, pt = 14, pb = 28, mx = 1;
     series.forEach(function (s) { days.forEach(function (d) { mx = Math.max(mx, d[s.key]); }); });
     var step = Math.pow(10, Math.floor(Math.log10(mx))), top = Math.ceil(mx / step) * step; if (top / step < 2.5) top = Math.ceil(mx / (step / 2)) * (step / 2);
     var X = function (i) { return pl + i * ((W - pl - pr) / (days.length - 1)); }, Y = function (v) { return pt + (H - pt - pb) * (1 - v / top); };
     var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'dz-line', role: 'img', 'aria-label': 'Daily billed and collected' });
     for (var g = 0; g <= 4; g++) { var yv = top * g / 4, y = Y(yv); svg.appendChild(sv('line', { x1: pl, x2: W - pr, y1: y, y2: y, stroke: '#e3ecea', 'stroke-width': 1 })); var t = sv('text', { x: pl - 8, y: y + 4, 'text-anchor': 'end', class: 'dz-ax' }); t.textContent = short(yv); svg.appendChild(t); }
-    days.forEach(function (d, i) { if (days.length > 16 ? i % 5 === 0 : (days.length > 8 ? i % 2 === 0 : true)) { var t = sv('text', { x: X(i), y: H - 8, 'text-anchor': 'middle', class: 'dz-ax' }); t.textContent = d.label; svg.appendChild(t); } });
+    days.forEach(function (d, i) { if (days.length > 16 ? i % 5 === 0 : (days.length > 8 || NARROW ? i % (NARROW && days.length > 8 ? 3 : 2) === 0 : true)) { var t = sv('text', { x: X(i), y: H - 8, 'text-anchor': 'middle', class: 'dz-ax' }); t.textContent = d.label; svg.appendChild(t); } });
     var defs = sv('defs'); svg.appendChild(defs);
     series.forEach(function (s, si) {
       var pts = days.map(function (d, i) { return [+X(i).toFixed(1), +Y(d[s.key]).toFixed(1)]; }), dd = smooth(pts);
@@ -57,13 +57,13 @@
     return wrap;
   }
   function barChart(days, key, color, fmt) {
-    var W = 420, H = 190, pl = 8, pr = 8, pt = 22, pb = 24, mx = Math.max.apply(null, days.map(function (d) { return d[key]; }).concat([1])), bw = (W - pl - pr) / days.length;
+    var NARROW = window.innerWidth < 600, W = NARROW ? 330 : 420, H = 190, pl = 8, pr = 8, pt = 22, pb = 24, mx = Math.max.apply(null, days.map(function (d) { return d[key]; }).concat([1])), bw = (W - pl - pr) / days.length;
     var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'dz-bars', role: 'img', 'aria-label': 'Orders per day' });
     days.forEach(function (d, i) {
       var h = Math.max(d[key] ? 4 : 0, (H - pt - pb) * d[key] / mx), x = pl + i * bw + bw * .16, w = bw * .68, y = H - pb - h;
       svg.appendChild(sv('rect', { x: x, y: y, width: w, height: h, rx: Math.min(6, w / 2), fill: color, class: 'dz-bar', style: 'animation-delay:' + (i * 45) + 'ms;transform-origin:' + (x + w / 2) + 'px ' + (H - pb) + 'px', 'data-v': d[key] }));
       if (d[key]) { var t = sv('text', { x: x + w / 2, y: y - 5, 'text-anchor': 'middle', class: 'dz-val', style: 'animation-delay:' + (500 + i * 45) + 'ms' }); t.textContent = fmt ? fmt(d[key]) : d[key]; svg.appendChild(t); }
-      var a = sv('text', { x: x + w / 2, y: H - 7, 'text-anchor': 'middle', class: 'dz-ax' }); a.textContent = d.label; svg.appendChild(a);
+      if (!NARROW || i % 2 === 0) { var a = sv('text', { x: x + w / 2, y: H - 7, 'text-anchor': 'middle', class: 'dz-ax' }); a.textContent = d.label; svg.appendChild(a); }
     });
     return svg;
   }
