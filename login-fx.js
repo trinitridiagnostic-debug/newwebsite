@@ -4,6 +4,8 @@
   var COPY = {
     lab: { h: 'Every sample tracked, from collection to report.', p: 'Orders, results, approvals and reports in one place for your whole lab team.', pills: ['Live sample status', 'Role based access', 'One tap PDF reports'] },
     customer: { h: 'Your health reports, always with you.', p: 'Track your sample live, download reports, chat with the lab and manage your membership.', pills: ['Live tracking', 'PDF reports', 'Secure login'] },
+    phleb: { h: 'Every visit and every sample, recorded properly.', p: 'See today\'s visits, verify the patient, photograph each vial and keep your schedule in one simple app.', pills: ['Today\'s visits', 'Photo verified samples', 'Patient PIN check'] },
+    doctor: { h: 'Book home visits for your patients in minutes.', p: 'Set your patient price, collect payment and follow every sample, with your margin always in view.', pills: ['Home visit booking', 'MRP and B2B prices', 'Live sample status'] },
     admin: { h: 'Keep your tests and prices up to date.', p: 'Edit packages, tests and prices once and your website updates at once.', pills: ['Packages and tests', 'Price list upload', 'Instant publish'] }
   }[mode] || {};
   var A = [['Haematology', 'Complete Blood Count', 92], ['Biochemistry', 'Lipid Profile', 74], ['Hormones', 'Thyroid Profile', 83], ['Diabetes', 'HbA1c', 66], ['Vitamins', 'Vitamin D, B12', 58], ['Liver', 'Liver Function Test', 88],
@@ -40,7 +42,8 @@
       var out = document.getElementById('out');   // the Log out button is shown only while logged in
       function sync() { document.body.classList.toggle('adm-out', !out || out.hidden); }
       if (out) new MutationObserver(sync).observe(out, { attributes: true, attributeFilter: ['hidden'] }); sync();
-    } else split(document.getElementById('auth'));
+    } else if (mode === 'phleb' || mode === 'doctor') split(document.getElementById('login'));
+    else split(document.getElementById('auth'));
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

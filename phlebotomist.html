@@ -8,18 +8,20 @@
 <title>Phlebotomist | Trinetri Diagnostics</title>
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="phleb.css?v=20261128a">
+<link rel="stylesheet" href="login-fx.css">
+<link rel="stylesheet" href="login-app.css?v=1">
 </head>
 <body>
-<div id="login" class="login" hidden>
-  <form id="fl" novalidate autocomplete="on">
-    <img src="icon.png" alt="" width="56" height="56">
-    <h1>Trinetri Diagnostics</h1>
-    <p class="sub">Phlebotomist login</p>
-    <label for="lu">Username</label><input id="lu" autocomplete="username" autocapitalize="none">
-    <label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password">
-    <button class="big" type="submit">Log in</button>
-    <p class="msg" id="lmsg" role="status"></p>
-  </form>
+<div id="login" class="auth" hidden>
+  <div class="box">
+    <div class="brand2"><img src="icon.png" alt="" width="44" height="44"><div><h1>Trinetri Diagnostics</h1><span class="note">Phlebotomist app</span></div></div>
+    <form id="fl" novalidate autocomplete="on">
+      <div class="f"><label for="lu">Username</label><input id="lu" autocomplete="username" autocapitalize="none"></div>
+      <div class="f"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password"></div>
+      <button class="btn" type="submit">Log in</button>
+      <span class="msg" id="lmsg" role="status"></span>
+    </form>
+  </div>
 </div>
 <div id="app" hidden>
   <header class="top" id="top"></header>
@@ -27,6 +29,7 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 <script src="portal-config.js"></script>
+<script src="login-fx.js" data-mode="phleb"></script>
 <script src="pw-eye.js"></script>
 <script src="vialmap.js"></script><script src="vial.js"></script><script src="phleb.js?v=20261130a"></script>
 </body>

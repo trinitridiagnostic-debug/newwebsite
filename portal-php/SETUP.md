@@ -155,3 +155,6 @@ The template has 5 variables in this order: {{1}} patient name, {{2}} booking ID
 
 ## Phlebotomist offer letters
 In the lab console, Phlebotomists page, each phlebotomist has an "Upload offer letter" button at the right of the name (PDF, up to 3 MB; admin only). After uploading you can Download, Replace or Remove it. The phlebotomist downloads their own letter from the "Offer letter" tile in the phlebo app. Files are kept privately in `storage/offers`.
+
+## Verification PIN on WhatsApp (automatic)
+For every home-collection order the PIN goes straight to the customer on WhatsApp using the approved template **trinetri_collection_verification_new_1** (campaign name defaults to this; you can still override it with `aisensy_pin_campaign` in config.php). The manual "Send on WhatsApp" buttons are removed for home orders. "New PIN" on an order also sends the new PIN automatically.

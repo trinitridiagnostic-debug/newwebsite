@@ -295,7 +295,7 @@
       LAB.cur = o;
       var tools = el('div', 'row');
       tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: 'Print receipt', onclick: function () { LAB.receipt(o, null); } }));
-      if (can('billing')) tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: 'New PIN + WhatsApp', onclick: function () { api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/pin').then(function (r) { pinModal(r.order, r.pin); }).catch(function (e) { toast(e.message); }); } }));
+      if (can('billing')) tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: o.kind === 'home' ? 'New PIN (auto-sent on WhatsApp)' : 'New PIN', onclick: function () { api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/pin').then(function (r) { pinModal(r.order, r.pin); }).catch(function (e) { toast(e.message); }); } }));
       tools.appendChild(el('a', { class: 'btn sm ghost', href: 'https://wa.me/91' + o.mobile, target: '_blank', rel: 'noopener', text: 'WhatsApp patient' }));
       if (can('billing')) tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: 'Edit patient details', onclick: function () { editModal(o); } }));
       page.appendChild(el('div', 'card', [el('div', 'row', [el('h2', { text: o.code, style: 'margin:0' }), badge(o.status), resBadge(o)]),
@@ -336,8 +336,8 @@
       page.appendChild(resultsCard(o));
     }
     function pinModal(o, pin) {
-      modal('New report PIN', el('div', null, [el('p', { text: 'Give this PIN to ' + o.name + '. The old PIN stops working. It will not be shown again.' }), el('div', { class: 'pin', text: pin })]), [
-        { text: 'Print receipt', cls: 'ghost', keep: true, fn: function () { LAB.receipt(o, pin); } }, { text: 'Send on WhatsApp', keep: true, fn: function () { window.open(LAB.waLink(o, pin), '_blank'); } }, { text: 'Done', cls: 'ghost' }]);
+      modal('New report PIN', el('div', null, [el('p', { text: (o.kind === 'home' ? 'The new PIN has been sent to ' + o.name + ' on WhatsApp. ' : 'Give this PIN to ' + o.name + '. ') + 'The old PIN stops working. It will not be shown again.' }), el('div', { class: 'pin', text: pin })]), [
+        { text: 'Print receipt', cls: 'ghost', keep: true, fn: function () { LAB.receipt(o, pin); } }, ].concat(o.kind === 'home' ? [] : [{ text: 'Send on WhatsApp', keep: true, fn: function () { window.open(LAB.waLink(o, pin), '_blank'); } }]).concat([{ text: 'Done', cls: 'ghost' }]));
     }
     function editModal(o) {
       var n = el('input', { value: o.name }), mb = el('input', { value: o.mobile, inputmode: 'tel' }), ag = el('input', { type: 'number', min: 0, max: 120, value: o.age == null ? '' : o.age }), sx = el('select', null, [['', 'Sex'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === (o.sex || '') }); }));

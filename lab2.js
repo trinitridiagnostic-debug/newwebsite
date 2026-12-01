@@ -67,7 +67,7 @@
       page.appendChild(el('section', 'card', [el('h2', { text: 'Order created' }), el('p', null, [el('b', { text: o.code }), ' for ' + o.name + ' (' + o.mobile + ')']),
         el('p', { class: 'note', text: 'Report PIN (shown only now. Give it to the patient. They need it to see reports online):' }), el('div', { class: 'pin', text: pin }), sent ? el('p', { class: 'note', text: 'The verification PIN was also sent to the customer on WhatsApp.' }) : null,
         el('div', 'sum', [el('span', { text: 'Total' }), el('b', { text: inr(o.amount) }), el('span', { text: 'Paid' }), el('b', { text: inr(o.paid) }), el('span', { text: 'Balance due' }), el('b', { text: inr(o.due) })]),
-        el('div', 'row', [btn('Print receipt', '', function () { L.receipt(o, pin); }), btn('Send on WhatsApp', 'ghost', function () { window.open(L.waLink(o, pin), '_blank'); }), btn('Open order', 'ghost', function () { L.go('order', o.code); }), btn('New order', 'ghost', function () { L.go('new'); })])]));
+        el('div', 'row', [btn('Print receipt', '', function () { L.receipt(o, pin); }), o.kind === 'home' ? null : btn('Send on WhatsApp', 'ghost', function () { window.open(L.waLink(o, pin), '_blank'); }), btn('Open order', 'ghost', function () { L.go('order', o.code); }), btn('New order', 'ghost', function () { L.go('new'); })])]));
     }
     if (pre) {   // opened from a website booking: fill in what the customer sent
       name.value = pre.name || ''; mobile.value = pre.mobile || ''; kind.value = 'home'; addr.value = pre.address || ''; if (/^\d{4}-\d{2}-\d{2}$/.test(pre.date || '')) vtime.value = pre.date + 'T08:00'; if (L.homeFields) L.homeFields();
