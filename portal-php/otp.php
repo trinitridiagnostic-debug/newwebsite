@@ -41,15 +41,22 @@ function reportLink($o) {
 function waText($s, $max) { $s = trim(preg_replace('/\s+/', ' ', (string)$s)); return mb_strlen($s) > $max ? mb_substr($s, 0, $max - 1) . '.' : ($s === '' ? '-' : $s); }
 /* Sample-collection verification code to the customer, through the approved template (aisensy_pin_campaign): {{1}} patient name, {{2}} 6-digit code.
    Never throws: a failure is logged and the lab still sees the PIN on screen. Returns true when AiSensy accepted it. */
+function waFail($why) { $GLOBALS['WA_ERR'] = $why; error_log('[trinetri-portal] whatsapp: ' . $why); return false; }
+function waAiSensyError($st, $res) {
+  $j = json_decode($res, true); $m = is_array($j) ? (string)($j['message'] ?? $j['error'] ?? '') : ''; if ($m === '') $m = trim(substr(strip_tags($res), 0, 160));
+  if ($st === 401 || $st === 403) return 'AiSensy refused the API key (' . $st . '). Check aisensy_key in config.php.';
+  return 'AiSensy answered ' . $st . ($m !== '' ? ': ' . $m : '') . '. Check that the campaign name is exact, is live, and has the same number of variables.';
+}
 function sendPinWhatsApp($o, $pin) {
   try {
-    $c = cfg(); if ($c['aisensy_key'] === '' || ($c['aisensy_pin_campaign'] ?? '') === '') return false;
+    $GLOBALS['WA_ERR'] = '';
+    $c = cfg(); if ($c['aisensy_key'] === '') return waFail('aisensy_key is empty in config.php.'); if (($c['aisensy_pin_campaign'] ?? '') === '') return waFail('aisensy_pin_campaign is empty in config.php. Set it to trinetri_collection_verification_new_1.');
     $payload = ['apiKey' => $c['aisensy_key'], 'campaignName' => $c['aisensy_pin_campaign'], 'destination' => '91' . $o['mobile'], 'userName' => $c['aisensy_name'],
       'templateParams' => [waText($o['name'] ?: 'Customer', 60), (string)$pin], 'source' => 'trinetri-pin'];
     list($st, $res) = httpPost(rtrim($c['aisensy_base'], '/') . '/campaign/t1/api/v2', ['Content-Type: application/json'], json_encode($payload));
-    if ($st < 200 || $st >= 300) { error_log('[trinetri-portal] aisensy pin ' . $st . ' ' . substr($res, 0, 300)); return false; }
+    if ($st < 200 || $st >= 300) return waFail(waAiSensyError($st, $res));
     return true;
-  } catch (Throwable $e) { error_log('[trinetri-portal] pin message: ' . $e->getMessage()); return false; }
+  } catch (Throwable $e) { return waFail('Could not reach AiSensy: ' . $e->getMessage()); }
 }
 /* Home-collection booking confirmation (template "booking_confirmation2", campaign in aisensy_booking_campaign):
    {{1}} patient name, {{2}} booking ID, {{3}} date dd-mm-yyyy, {{4}} time slot, {{5}} address. The template's "Download Your App" button is a fixed link. */
