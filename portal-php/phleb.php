@@ -171,10 +171,14 @@ function phlebRoutes($path, $m, $s) {
   if (strpos($path, '/staff/phlebotomists') === 0) {
     $pv = function ($x) {
       $n = one("SELECT COUNT(*) AS n FROM orders WHERE ph_id=? AND ph_status='collected'", [$x['id']]); $o = one("SELECT COUNT(*) AS n FROM orders WHERE ph_id=? AND status='booked' AND (ph_status IS NULL OR ph_status<>'collected')", [$x['id']]);
-      return ['id' => $x['id'], 'name' => $x['name'], 'username' => $x['username'], 'mobile' => (string)($x['mobile'] ?? ''), 'district' => (string)($x['district'] ?? ''), 'taluka' => (string)($x['taluka'] ?? ''), 'pincode' => (string)($x['pincode'] ?? ''),
+      return ['id' => $x['id'], 'name' => $x['name'], 'username' => $x['username'], 'mobile' => (string)($x['mobile'] ?? ''), 'district' => (string)($x['district'] ?? ''), 'taluka' => (string)($x['taluka'] ?? ''), 'pincode' => (string)($x['pincode'] ?? ''), 'pincodes' => array_values(array_filter(explode(',', (string)($x['pincode'] ?? '')))),
         'sched_set' => (int)one('SELECT COUNT(*) AS n FROM availability WHERE staff_id=? AND day>=? AND day<=?', [$x['id'], phAddDays(phToday(), 1), phAddDays(phToday(), PH_AHEAD)])['n'], 'active' => (int)$x['active'] === 1, 'offer' => is_file(offerFile($x['id'])), 'on_leave' => phOnLeave($x['id'], phToday()), 'served' => (int)$n['n'], 'open' => (int)$o['n'], 'created' => (int)$x['created']];
     };
-    $pin6 = function ($b, $need) { $v = preg_replace('/\D/', '', (string)field($b, 'pincode')); if ($v === '' && !$need) return ''; if (!preg_match('/^[1-9]\d{5}$/', $v)) throw bad('Enter the 6-digit PIN code.'); return $v; };
+    $pin6 = function ($b, $need) {   /* one or many 6-digit PIN codes, kept as "582101,582102" */
+      $raw = $b['pincodes'] ?? ($b['pincode'] ?? ''); $parts = is_array($raw) ? $raw : preg_split('/[,;\n]+/', (string)$raw); $out = [];
+      foreach ($parts as $p) { $v = preg_replace('/\D/', '', (string)$p); if ($v === '') continue; if (!preg_match('/^[1-9]\d{5}$/', $v)) throw bad('"' . clean((string)$p, 12) . '" is not a valid 6-digit PIN code.'); if (!in_array($v, $out, true)) $out[] = $v; }
+      if (!$out && $need) throw bad('Add at least one 6-digit PIN code.'); if (count($out) > 30) throw bad('You can add up to 30 PIN codes.'); return implode(',', $out);
+    };
     $loc = function ($b) {
       $d = clean(field($b, 'district'), 40); $t = clean(field($b, 'taluka'), 40); $mob = preg_replace('/\D/', '', (string)field($b, 'mobile')); $mob = strlen($mob) >= 10 ? substr($mob, -10) : $mob;
       if ($mob !== '' && !preg_match('/^[6-9]\d{9}$/', $mob)) throw bad('Enter a valid 10-digit mobile number.');

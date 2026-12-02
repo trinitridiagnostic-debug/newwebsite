@@ -3,6 +3,19 @@
   'use strict';
   var L = window.LAB; if (!L) return;
   var el = L.el, fld = L.fld, api = L.api, toast = L.toast, say = L.say, can = L.can, modal = L.modal, K = window.KARNATAKA || {};
+  /* PIN code chips: type a 6-digit code and press Enter, comma or space; paste a list; click x to remove */
+  function pinBox(initial) {
+    var pins = [], list = el('div', 'pinchips'), inp = el('input', { inputmode: 'numeric', placeholder: 'Type PIN code, press Enter', maxlength: '40', autocomplete: 'off' }), msg = el('div', 'note'), node = el('div', 'pinbox', [list, inp, msg]);
+    function draw() { list.textContent = ''; pins.forEach(function (c, i) { list.appendChild(el('span', 'pinchip', [c, el('button', { type: 'button', 'aria-label': 'Remove ' + c, text: '\u00d7', onclick: function () { pins.splice(i, 1); draw(); } })])); }); }
+    function take() {
+      var bad = []; String(inp.value).split(/[^0-9]+/).forEach(function (v) { if (!v) return; if (!/^[1-9]\d{5}$/.test(v)) { bad.push(v); return; } if (pins.indexOf(v) < 0) { if (pins.length >= 30) { msg.textContent = 'Up to 30 PIN codes.'; return; } pins.push(v); } });
+      inp.value = bad.join(' '); msg.textContent = bad.length ? 'Not a valid 6-digit PIN code: ' + bad.join(', ') : ''; draw();
+    }
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ',' || e.key === ' ') { e.preventDefault(); take(); } else if (e.key === 'Backspace' && !inp.value && pins.length) { pins.pop(); draw(); } });
+    inp.addEventListener('paste', function () { setTimeout(take, 0); }); inp.addEventListener('blur', take);
+    (initial || []).forEach(function (c) { if (pins.indexOf(c) < 0) pins.push(c); }); draw();
+    return { node: node, get: function () { take(); return pins.slice(); } };
+  }
   function btn(text, cls, fn) { return el('button', { type: 'button', class: 'btn sm ' + (cls || ''), text: text, onclick: fn }); }
   var DISTRICTS = Object.keys(K).sort();
   function locPicker(d, t) {
@@ -15,14 +28,13 @@
     p = p || {};
     var name = el('input', { value: p.name || '', maxlength: '60', placeholder: 'Full name' }), mob = el('input', { value: p.mobile || '', inputmode: 'tel', maxlength: '10', placeholder: '10-digit mobile' }),
       user = el('input', { value: p.username || '', maxlength: '30', placeholder: 'Login username', autocapitalize: 'off' }), pw = el('input', { type: 'text', placeholder: p.id ? 'Leave empty to keep the same' : 'At least 8 characters', autocomplete: 'off' }),
-      pc = el('input', { value: p.pincode || '', inputmode: 'numeric', maxlength: '6', placeholder: '6-digit PIN code' }),
+      pcw = pinBox(p.pincodes || (p.pincode ? [p.pincode] : [])),
       loc = locPicker(p.district || '', p.taluka || ''), act = el('select', null, [el('option', { value: '1', text: 'Active', selected: p.active !== false }), el('option', { value: '0', text: 'Inactive (cannot log in)', selected: p.active === false })]);
     mob.addEventListener('input', function () { mob.value = mob.value.replace(/\D/g, '').slice(0, 10); });
-    pc.addEventListener('input', function () { pc.value = pc.value.replace(/\D/g, '').slice(0, 6); });
     if (p.id) user.disabled = true;
     var ms = el('span', 'msg');
-    var node = el('div', 'form2', [fld('Name', name, 'full'), fld('Mobile', mob), fld('Username', user), fld('District', loc.ds), fld('Taluk', loc.ts), fld('PIN code', pc), fld(p.id ? 'New password' : 'Password', pw), p.id ? fld('Status', act) : null, ms]);
-    return { node: node, ms: ms, body: function () { var b = { name: name.value, mobile: mob.value, district: loc.ds.value, taluka: loc.ts.value, pincode: pc.value, password: pw.value }; if (!p.id) b.username = user.value; else b.active = act.value === '1'; if (!b.password) delete b.password; return b; } };
+    var node = el('div', 'form2', [fld('Name', name, 'full'), fld('Mobile', mob), fld('Username', user), fld('District', loc.ds), fld('Taluk', loc.ts), fld('PIN codes (add as many as the phlebotomist covers)', pcw.node, 'full'), fld(p.id ? 'New password' : 'Password', pw), p.id ? fld('Status', act) : null, ms]);
+    return { node: node, ms: ms, body: function () { var b = { name: name.value, mobile: mob.value, district: loc.ds.value, taluka: loc.ts.value, pincodes: pcw.get(), password: pw.value }; if (!p.id) b.username = user.value; else b.active = act.value === '1'; if (!b.password) delete b.password; return b; } };
   }
   L.views.phlebs = function (page, _a, done) {
     var rows = [], fd = '', ft = '', fs = '', canEdit = can('staff'), sumBox = el('div'), listBox = el('div');
@@ -105,7 +117,7 @@
           el('div', 'phc-info', [
             el('div', null, [el('i', { text: 'Mobile' }), p.mobile ? el('a', { href: 'tel:' + p.mobile, text: p.mobile }) : el('span', { text: '-' })]),
             el('div', null, [el('i', { text: 'Area' }), el('span', { text: place || 'Not set' })]),
-            el('div', null, [el('i', { text: 'PIN code' }), el('span', { text: p.pincode || 'Not set' })])]),
+            el('div', null, [el('i', { text: 'PIN codes' }), (p.pincodes && p.pincodes.length) ? el('span', 'pinchips sm', p.pincodes.slice(0, 5).map(function (c) { return el('span', 'pinchip', c); }).concat(p.pincodes.length > 5 ? [el('span', 'pinchip more', '+' + (p.pincodes.length - 5))] : [])) : el('span', { text: 'Not set' })])]),
           el('div', 'phc-stats', [el('div', null, [el('b', { text: String(p.served) }), el('span', { text: 'Collected' })]), el('div', null, [el('b', { text: String(p.open) }), el('span', { text: 'Open visits' })]), el('div', null, [el('b', { text: p.active ? p.sched_set + '/8' : '-' }), el('span', { text: 'Days set' })])]),
           canEdit ? el('div', 'phc-offer', [el('i', { text: 'Offer letter' }), offerCtl(p)]) : null,
           el('div', 'phc-act', [btn('Schedule', 'ghost', function () { schedule(p); })].concat(canEdit ? [btn('Edit', 'ghost', function () { edit(p); }), btn('Delete', 'ghost danger-o', function () { del(p); })] : []))]);

@@ -215,3 +215,12 @@ tr.clk{cursor:pointer}tr.clk:hover{background:#f3f9f9}.fu.late{color:#b3261e;fon
 .lab .nw .note{background:#e9f7f4;color:#17695f;border-radius:10px;padding:8px 12px}.lab .nw .note:empty{display:none}
 @media(max-width:600px){.lab .nw>*:not(.nw-h){margin-left:14px;margin-right:14px}.lab .nw-h{padding:14px}.lab .nw-go{width:100%}}
 @media(prefers-reduced-motion:reduce){.lab .nw,.lab .nw-row{animation:none;opacity:1;transform:none}}
+
+/* PIN code chips */
+.lab .pinbox{border:1.5px solid #d9e4e2;border-radius:12px;padding:8px;background:#fbfdfd;display:flex;flex-direction:column;gap:6px}
+.lab .pinbox:focus-within{border-color:#16a394;box-shadow:0 0 0 4px rgba(22,163,148,.15)}
+.lab .pinbox input{border:0!important;box-shadow:none!important;background:transparent!important;padding:6px 4px!important}
+.lab .pinchips{display:flex;flex-wrap:wrap;gap:6px}.lab .pinchips.sm{gap:4px}
+.lab .pinchip{display:inline-flex;align-items:center;gap:4px;background:#e3f5f2;color:#0f6f63;border-radius:99px;padding:4px 10px;font-size:.84rem;font-weight:600;animation:dz-up .25s ease both}
+.lab .pinchip:nth-child(3n+2){background:#efeaff;color:#4b3aa8}.lab .pinchip:nth-child(3n){background:#fff1e3;color:#b4540b}.lab .pinchip.more{background:#eceff0;color:#556}
+.lab .pinchip button{border:0;background:rgba(0,0,0,.12);color:inherit;width:18px;height:18px;border-radius:50%;line-height:1;cursor:pointer;padding:0}
