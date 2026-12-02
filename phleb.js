@@ -89,7 +89,8 @@
     load(); timer = setInterval(load, 30000);
   };
   function card(o, onTap, extra) {
-    var c = el(onTap ? 'button' : 'div', { class: 'card', type: onTap ? 'button' : null, onclick: onTap });
+    var c = el(onTap && !extra ? 'button' : 'div', { class: 'card', type: onTap && !extra ? 'button' : null, onclick: onTap });
+    if (onTap && extra) c.style.cursor = 'pointer';
     c.appendChild(el('div', 'nm', [o.name])); c.appendChild(el('div', 'id', [o.code])); c.appendChild(el('div', 'meta', [when(o)]));
     if (o.addr) c.appendChild(el('div', 'meta', [o.addr]));
     if (o.ph_status) c.appendChild(el('span', 'st ' + o.ph_status, ['Status : ' + (STLAB[o.ph_status] || o.ph_status)]));
@@ -102,10 +103,20 @@
       box.appendChild(el('div', 'empty', ['Loading...'])); load(); timer = setInterval(load, 30000);
     };
   }
-  V.orders = listScreen('Visit Orders', 'mine', 'No visits assigned to you right now.', function (o) { return card(o, function () { location.hash = '#order/' + encodeURIComponent(o.code); }); });
+  V.orders = listScreen('Visit Orders', 'mine', 'No visits assigned to you right now.', function (o, reload) {
+    var x = null;
+    if (o.ph_status === 'assigned') {
+      var ab = el('button', { type: 'button', class: 'btn pri', text: 'Accept order', onclick: function (ev) {
+        ev.stopPropagation(); ab.disabled = true;
+        api('POST', '/staff/phleb/orders/' + encodeURIComponent(o.code) + '/accept').then(function () { toast('Accepted'); reload(); }).catch(function (e) { ab.disabled = false; toast(e.message); });
+      } });
+      x = el('div', 'btns', [ab]);
+    }
+    return card(o, function () { location.hash = '#order/' + encodeURIComponent(o.code); }, x);
+  });
   V.served = listScreen('Served', 'served', 'No collected samples yet.', function (o) { return card(o, function () { location.hash = '#order/' + encodeURIComponent(o.code); }, o.due > 0 ? el('div', 'meta', ['Payment due: Rs. ' + o.due]) : (o.pay_mode === 'online' ? el('div', 'meta', ['Paid online']) : null)); });
   V.pool = listScreen('Pick Order', 'pool', 'No unassigned visits right now.', function (o, reload) {
-    var b = el('button', { type: 'button', class: 'btn pri', text: 'Pick this visit', onclick: function () {
+    var b = el('button', { type: 'button', class: 'btn pri', text: 'Accept order', onclick: function () {
       b.disabled = true; api('POST', '/staff/phleb/orders/' + encodeURIComponent(o.code) + '/pick').then(function () { toast('Added to your orders'); reload(); }).catch(function (e) { b.disabled = false; toast(e.message); reload(); });
     } });
     return card(o, null, el('div', 'btns', [b]));
@@ -234,7 +245,7 @@
       if (o.notes) dt.appendChild(el('div', 'meta', ['Note: ' + o.notes]));
       dt.appendChild(el('span', 'st ' + (o.ph_status || ''), ['Status : ' + (STLAB[o.ph_status] || 'OPEN')]));
       var b = el('div', 'btns');
-      if (o.ph_status === 'assigned') b.appendChild(el('button', { type: 'button', class: 'btn pri', text: 'Accept', onclick: act('accept', 'Accepted') }));
+      if (o.ph_status === 'assigned') b.appendChild(el('button', { type: 'button', class: 'btn pri', text: 'Accept order', onclick: act('accept', 'Accepted') }));
       if (o.ph_status === 'assigned' || o.ph_status === 'accepted') {
         var opens = o.slot_at ? o.slot_at - 3 * 3600000 : 0, wait = opens - Date.now();   /* Start opens 3 hours before the visit */
         if (wait > 0) {
