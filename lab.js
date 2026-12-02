@@ -268,7 +268,7 @@
   LAB.receipt = function (o, pin) {
     var box = $('#rcpt'); box.textContent = '';
     var rows = o.tests.map(function (t) { return el('tr', null, [el('td', null, [window.TVIAL && TVIAL.node(t.name, 30), ' ' + t.name]), el('td', { class: 'r', text: inr(t.price) })]); });
-    add(box, [el('h1', { text: 'TRINETRI DIAGNOSTICS' }), el('div', { text: 'K C Rani Road, 3rd Cross Rd, Betageri, Karnataka 582101' }), el('div', { text: 'Phone / WhatsApp: +91 91873 15972' }), el('hr'),
+    add(box, [el('h1', { text: 'TRINETRI DIAGNOSTICS' }), el('div', { text: 'K C Rani Road, 3rd Cross Rd, Gadag, Karnataka 582101' }), el('div', { text: 'Phone / WhatsApp: +91 91873 15972' }), el('hr'),
       el('table', null, [el('tr', null, [el('td', { text: 'Order ID' }), el('td', { class: 'r', text: o.code })]), el('tr', null, [el('td', { text: 'Date' }), el('td', { class: 'r', text: fdt(o.created) })]),
         el('tr', null, [el('td', { text: 'Patient' }), el('td', { class: 'r', text: o.name + (o.age != null ? ', ' + o.age + (o.sex || '') : '') })]), el('tr', null, [el('td', { text: 'Mobile' }), el('td', { class: 'r', text: o.mobile })]),
         o.ref_doctor ? el('tr', null, [el('td', { text: 'Referred by' }), el('td', { class: 'r', text: o.ref_doctor + (o.ref_doc_mobile ? ' (' + o.ref_doc_mobile + ')' : '') })]) : null]), el('hr'),

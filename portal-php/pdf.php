@@ -99,7 +99,7 @@ class MiniPdf {
 
 /* ---------- the lab report ---------- */
 const LAB_NAME = 'TRINETRI DIAGNOSTICS';
-const LAB_ADDR = 'K C Rani Road, 3rd Cross Rd, Betageri, Karnataka 582101';
+const LAB_ADDR = 'K C Rani Road, 3rd Cross Rd, Gadag, Karnataka 582101';
 const LAB_PHONE = 'Phone / WhatsApp: +91 91873 15972';
 
 function rpt_dt($ms) { return $ms ? date('d M Y, h:i a', (int)floor($ms / 1000)) : '-'; }

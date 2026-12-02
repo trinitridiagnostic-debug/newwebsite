@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var LAB = window.LAB, A4W = 595.28, A4H = 841.89, MM = 2.8346;
-  var LAB_NAME = 'TRINETRI DIAGNOSTICS', ADDR = 'K C Rani Road, 3rd Cross Rd, Betageri, Karnataka 582101', CONTACT = 'Phone / WhatsApp: +91 91873 15972  |  trinetridiagnostics.com';
+  var LAB_NAME = 'TRINETRI DIAGNOSTICS', ADDR = 'K C Rani Road, 3rd Cross Rd, Gadag, Karnataka 582101', CONTACT = 'Phone / WhatsApp: +91 91873 15972  |  trinetridiagnostics.com';
 
   function latin(s) {
     return String(s == null ? '' : s).replace(/₹/g, 'Rs.').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-')
