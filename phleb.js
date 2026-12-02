@@ -235,7 +235,13 @@
       dt.appendChild(el('span', 'st ' + (o.ph_status || ''), ['Status : ' + (STLAB[o.ph_status] || 'OPEN')]));
       var b = el('div', 'btns');
       if (o.ph_status === 'assigned') b.appendChild(el('button', { type: 'button', class: 'btn pri', text: 'Accept', onclick: act('accept', 'Accepted') }));
-      if (o.ph_status === 'assigned' || o.ph_status === 'accepted') b.appendChild(el('button', { type: 'button', class: 'btn pri', text: 'Start', onclick: act('start', 'Started. Safe travels.') }));
+      if (o.ph_status === 'assigned' || o.ph_status === 'accepted') {
+        var opens = o.slot_at ? o.slot_at - 3 * 3600000 : 0, wait = opens - Date.now();   /* Start opens 3 hours before the visit */
+        if (wait > 0) {
+          b.appendChild(el('div', 'meta', ['Start opens 3 hours before the visit, at ' + new Date(opens).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + '.']));
+          if (wait < 2147000000) setTimeout(function () { if (document.body.contains(dt)) draw(o); }, wait + 500);
+        } else b.appendChild(el('button', { type: 'button', class: 'btn pri', text: 'Start', onclick: act('start', 'Started. Safe travels.') }));
+      }
       dt.appendChild(b); box.appendChild(dt);
       if (o.ph_status === 'started' && !o.pin_ok) box.appendChild(pinCard(o, draw)); else if (o.ph_status === 'started' || (o.ph_status === 'collected' && o.pin_ok)) dt.insertBefore(el('div', 'pinok', [tick(22), 'Patient PIN verified']), b);
       if (o.ph_status === 'started' && o.pin_ok) box.appendChild(sampleCard(o, draw, act));

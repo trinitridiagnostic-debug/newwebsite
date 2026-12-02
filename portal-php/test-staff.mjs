@@ -241,6 +241,11 @@ try {
     ok((await call('POST', `/staff/orders/${hc}/verifysample`, { token: REC })).s === 403, 'reception cannot verify the sample');
     ok((await call('POST', `/staff/orders/${hc}/verifysample`, { token: TECH })).j.verified === true, 'technician verifies the sample');
     ok((await call('GET', `/staff/orders/${hc}/vials`, { token: REC })).j.verified_at > 0, 'verification recorded'); }
+  { const far = await call('POST', '/staff/orders', { token: REC, body: { name: 'Far Away', mobile: '9811111119', kind: 'home', address: 'Ron', slot: Date.now() + 5 * 3600000, tests: [{ name: 'CBC', price: 300 }] } }); const fc = far.j.order.code;
+    ok((await call('POST', `/staff/phleb/orders/${fc}/pick`, { token: PH2 })).s === 200, 'phlebotomist picks a visit 5 hours away');
+    ok((await call('POST', `/staff/phleb/orders/${fc}/start`, { token: PH2 })).s === 400, 'cannot start more than 3 hours before the visit');
+    const near = await call('POST', '/staff/orders', { token: REC, body: { name: 'Near By', mobile: '9811111118', kind: 'home', address: 'Ron', slot: Date.now() + 2 * 3600000, tests: [{ name: 'CBC', price: 300 }] } }); const nc = near.j.order.code;
+    await call('POST', `/staff/phleb/orders/${nc}/pick`, { token: PH2 }); ok((await call('POST', `/staff/phleb/orders/${nc}/start`, { token: PH2 })).s === 200, 'can start within 3 hours of the visit'); }
   ok((await call('GET', `/staff/orders/${hc}`, { token: REC })).j.order.status === 'collected', 'lab sees collected');
   ok((await call('GET', '/staff/phleb/orders?scope=served', { token: PH1 })).j.orders.length === 1 && (await call('GET', '/staff/phleb/home', { token: PH1 })).j.served === 1, 'served list and count');
   ok((await call('POST', `/staff/phleb/orders/${hc}/release`, { token: PH1 })).s === 400, 'a finished visit cannot be released');

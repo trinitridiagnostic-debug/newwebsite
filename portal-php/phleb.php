@@ -107,7 +107,10 @@ function phlebRoutes($path, $m, $s) {
         if ($o['ph_id'] !== $me) throw new HttpErr(403, 'This visit is not assigned to you.');
         if ($o['ph_status'] === 'collected') throw bad('This visit is already done.');
         if ($act === 'accept') q("UPDATE orders SET ph_status='accepted', ph_at=? WHERE id=?", [$now, $o['id']]);
-        if ($act === 'start') q("UPDATE orders SET ph_status='started', ph_at=? WHERE id=?", [$now, $o['id']]);
+        if ($act === 'start') {
+          if ($o['slot_at'] !== null && (int)$o['slot_at'] - $now > 3 * 3600000) throw bad('You can start this visit only within 3 hours of the visit time.');
+          q("UPDATE orders SET ph_status='started', ph_at=? WHERE id=?", [$now, $o['id']]);
+        }
         if ($act === 'release') q("UPDATE orders SET ph_id=NULL, ph_status=NULL, ph_at=?, ph_pin_ok=0 WHERE id=?", [$now, $o['id']]);
         if ($act === 'collected') {
           if ((int)$o['ph_pin_ok'] !== 1) throw bad('Verify the patient\'s PIN before collecting the sample.');
