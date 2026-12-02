@@ -2127,6 +2127,11 @@ window.CATALOG = {
    "k": "L212",
    "n": "Western Blot (HIV I & II Confirmatory)",
    "m": 4000
+  },
+  {
+   "k": "L213",
+   "n": "PPBS",
+   "m": 50
   }
  ],
  "editedTests": {}
