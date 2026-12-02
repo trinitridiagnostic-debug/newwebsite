@@ -389,7 +389,7 @@
       card.appendChild(el('p', { class: 'note', text: 'The customer can see and download this report in their account (Order ID with the PIN, or automatically when they log in with this mobile number).' }));
     }
     if (!can('results')) { if (!o.hasReport) card.appendChild(el('p', { class: 'note', text: 'No report yet.' })); return card; }
-    var file = el('input', { type: 'file', accept: 'application/pdf,.pdf' }), ms = el('span', 'msg'), srcBuf = null, busy = false;
+    var file = el('input', { type: 'file', accept: 'application/pdf,.pdf', multiple: true }), files = [], listBox = el('div', 'pdflist'), ms = el('span', 'msg'), srcBuf = null, busy = false;
     var pt = el('input', { type: 'checkbox', id: 'ptbox', style: 'width:auto', onchange: function () { if (srcBuf) preview(); } });
     var frame = el('iframe', { title: 'Report preview', style: 'width:100%;height:620px;border:1px solid #cfd8dc;border-radius:8px;background:#f4f6f7' });
     var prev = el('div', { hidden: true }), send = el('button', { type: 'button', class: 'btn', text: 'Send to customer' });
@@ -398,11 +398,28 @@
       say(ms, 'Preparing preview...', 'info');
       build().then(function (bytes) { if (previewUrl) URL.revokeObjectURL(previewUrl); previewUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); frame.src = previewUrl; say(ms, '', ''); }).catch(function (e) { say(ms, e.message, 'err'); });
     }
+    function rebuild() {
+      listBox.textContent = '';
+      files.forEach(function (x, i) {
+        listBox.appendChild(el('div', { class: 'row', style: 'gap:6px;align-items:center;margin:4px 0' }, [el('span', { class: 'note', style: 'flex:1', text: (i + 1) + '. ' + x.name + ' (' + Math.ceil(x.buf.byteLength / 1024) + ' KB)' }),
+          el('button', { type: 'button', class: 'btn sm ghost', text: '\u2191', disabled: i === 0, onclick: function () { files.splice(i - 1, 0, files.splice(i, 1)[0]); rebuild(); } }),
+          el('button', { type: 'button', class: 'btn sm ghost', text: '\u2193', disabled: i === files.length - 1, onclick: function () { files.splice(i + 1, 0, files.splice(i, 1)[0]); rebuild(); } }),
+          el('button', { type: 'button', class: 'btn sm ghost', text: 'Remove', onclick: function () { files.splice(i, 1); rebuild(); } })]));
+      });
+      if (!files.length) { srcBuf = null; prev.hidden = true; say(ms, '', ''); return; }
+      LAB.mergePdfs(files).then(function (m) {
+        if (m.byteLength > 8 * 1024 * 1024) throw new Error('The merged PDFs are over 8 MB. Remove one or export smaller PDFs.');
+        srcBuf = m; prev.hidden = false; preview();
+      }).catch(function (e) { srcBuf = null; prev.hidden = true; say(ms, e.message, 'err'); });
+    }
     file.addEventListener('change', function () {
-      var f = file.files[0]; srcBuf = null; prev.hidden = true; if (!f) return;
-      if (f.size > 8 * 1024 * 1024) return say(ms, 'The file is over 8 MB.', 'err');
-      if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') return say(ms, 'Only PDF files can be uploaded.', 'err');
-      f.arrayBuffer().then(function (ab) { srcBuf = ab; prev.hidden = false; preview(); });
+      var fl = Array.prototype.slice.call(file.files || []); file.value = ''; if (!fl.length) return;
+      for (var k = 0; k < fl.length; k++) {
+        if (fl[k].size > 8 * 1024 * 1024) return say(ms, '"' + fl[k].name + '" is over 8 MB.', 'err');
+        if (!/\.pdf$/i.test(fl[k].name) && fl[k].type !== 'application/pdf') return say(ms, 'Only PDF files can be uploaded.', 'err');
+      }
+      say(ms, 'Reading...', 'info');
+      Promise.all(fl.map(function (f) { return f.arrayBuffer().then(function (ab) { return { name: f.name, buf: ab }; }); })).then(function (r) { files = files.concat(r); rebuild(); });
     });
     send.addEventListener('click', function () {
       if (busy || !srcBuf) return; busy = true; send.disabled = true; say(ms, 'Sending...', 'info');
@@ -412,7 +429,7 @@
       }).then(function () { return LAB.notifyReport(o, false); }).then(function () { LAB.refreshDash(); route(); }).catch(function (e) { busy = false; send.disabled = false; say(ms, e.message, 'err'); });
     });
     card.appendChild(el('p', { class: 'note', text: o.hasReport ? 'To correct the report, choose a new PDF. It replaces the old one for the customer.' : 'Export the report from your lab software as a PDF and choose it here. The Trinetri letterhead is added automatically, then you send it to the customer.' }));
-    card.appendChild(el('div', 'filters', [el('div', 'f', [el('label', { text: 'PDF report from the lab software (max 8 MB)' }), file])]));
+    card.appendChild(el('div', 'filters', [el('div', 'f', [el('label', { text: 'PDF report(s) from the lab software (max 8 MB each). Choose several to merge them into one report; pick again to add more.' }), file]), listBox]));
     add(prev, [el('p', { class: 'note', text: 'This is how the customer will receive it. The blank space at the top of your lab software PDF is removed automatically.' }),
       el('label', 'row note', [pt, ' Also print the patient details box from the order (tick this only if your lab software PDF does not already show them)']),
       frame, el('div', 'row', [send])]);

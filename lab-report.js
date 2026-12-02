@@ -97,5 +97,15 @@
     out.setTitle('Lab report ' + o.code + ' - Trinetri Diagnostics'); out.setAuthor('Trinetri Diagnostics'); out.setCreator('Trinetri Diagnostics');
     return out.save();
   }
+  /* Joins several PDFs (array of {name, buf}) one after another into one ArrayBuffer */
+  LAB.mergePdfs = async function (list) {
+    var P = window.PDFLib; if (!P) throw new Error('The PDF tool did not load. Refresh the page and try again.');
+    var out = await P.PDFDocument.create();
+    for (var i = 0; i < list.length; i++) {
+      var d; try { d = await P.PDFDocument.load(list[i].buf, { ignoreEncryption: true }); } catch (e) { throw new Error('"' + list[i].name + '" could not be opened. Export it again from the lab software.'); }
+      var pages = await out.copyPages(d, d.getPageIndices()); pages.forEach(function (p) { out.addPage(p); });
+    }
+    var b = await out.save(); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+  };
   LAB.brandReport = compose;
 })();
