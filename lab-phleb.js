@@ -32,10 +32,9 @@
       pcw = pinBox(p.pincodes || (p.pincode ? [p.pincode] : [])),
       loc = locPicker(p.district || '', p.taluka || ''), act = el('select', null, [el('option', { value: '1', text: 'Active', selected: p.active !== false }), el('option', { value: '0', text: 'Inactive (cannot log in)', selected: p.active === false })]);
     mob.addEventListener('input', function () { mob.value = mob.value.replace(/\D/g, '').slice(0, 10); });
-    if (p.id) user.disabled = true;
     var ms = el('span', 'msg');
     var node = el('div', 'form2', [fld('Name', name, 'full'), fld('Mobile', mob), fld('Username', user), fld('District', loc.ds), fld('Taluk', loc.ts), fld('PIN codes (add as many as the phlebotomist covers)', pcw.node, 'full'), fld('Joining date (used in the offer letter)', join), fld(p.id ? 'New password' : 'Password', pw), p.id ? fld('Status', act) : null, ms]);
-    return { node: node, ms: ms, body: function () { var b = { name: name.value, mobile: mob.value, district: loc.ds.value, taluka: loc.ts.value, pincodes: pcw.get(), joined: join.value, password: pw.value }; if (!p.id) b.username = user.value; else b.active = act.value === '1'; if (!b.password) delete b.password; return b; } };
+    return { node: node, ms: ms, body: function () { var b = { name: name.value, mobile: mob.value, district: loc.ds.value, taluka: loc.ts.value, pincodes: pcw.get(), joined: join.value, password: pw.value }; b.username = user.value; if (p.id) b.active = act.value === '1'; if (!b.password) delete b.password; return b; } };
   }
   L.views.phlebs = function (page, _a, done) {
     var rows = [], fd = '', ft = '', fs = '', canEdit = can('staff'), sumBox = el('div'), listBox = el('div');

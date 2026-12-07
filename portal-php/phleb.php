@@ -207,6 +207,8 @@ function phlebRoutes($path, $m, $s) {
       }
       $b = body(); list($mob, $d, $t) = $loc($b); $name = isset($b['name']) ? clean($b['name'], 60) : $x['name']; if (mb_strlen($name) < 2) throw bad('Enter the name.');
       $active = isset($b['active']) ? ($b['active'] ? 1 : 0) : (int)$x['active'];
+      $nu = isset($b['username']) && trim((string)$b['username']) !== '' ? cleanUser($b['username']) : $x['username'];
+      if ($nu !== $x['username']) { if (one('SELECT 1 AS x FROM staff WHERE username=? AND id<>?', [$nu, $x['id']])) throw bad('That username is taken.'); q('UPDATE staff SET username=? WHERE id=?', [$nu, $x['id']]); }
       q('UPDATE staff SET name=?, mobile=?, district=?, taluka=?, active=?, pincode=?, joined=? WHERE id=?', [$name, $mob, $d, $t, $active, $pin6($b, false), $joined($b, $x['joined'] ?? null), $x['id']]);
       if (!empty($b['password'])) { validPassword((string)$b['password']); q('UPDATE staff SET hash=? WHERE id=?', [password_hash((string)$b['password'], PASSWORD_DEFAULT), $x['id']]); }
       out(['phlebotomist' => $pv(one('SELECT * FROM staff WHERE id=?', [$x['id']]))]);
