@@ -275,7 +275,7 @@ try {
     ok((await call('GET', `/staff/phlebotomists/${pid}/schedule`, { token: PH1 })).s === 403, 'phlebotomist cannot use the lab schedule route');
     const PDF = 'data:application/pdf;base64,' + Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(600, 32)]).toString('base64');
     { const f = await fetch(B + '/staff/phleb/offer', { headers: { Authorization: 'Bearer ' + PH1, Origin: ORIGIN } }); const buf = Buffer.from(await f.arrayBuffer()); ok(f.status === 200 && f.headers.get('content-type') === 'application/pdf' && buf.slice(0, 4).toString() === '%PDF', 'phlebotomist downloads own generated offer letter'); writeFileSync(process.env.OFFER_OUT || path.join(store, 'offer.pdf'), buf); }
-    { const f = await fetch(B + `/staff/phlebotomists/${pid}/offer`, { headers: { Authorization: 'Bearer ' + A, Origin: ORIGIN } }); ok(f.status === 200 && f.headers.get('content-type') === 'application/pdf', 'lab downloads the offer letter'); }
+    { const f = await fetch(B + `/staff/phlebotomists/${pid}/offer`, { headers: { Authorization: 'Bearer ' + A, Origin: ORIGIN } }); await f.arrayBuffer(); ok(f.status === 200 && f.headers.get('content-type') === 'application/pdf', 'lab downloads the offer letter'); }
     ok((await call('GET', `/staff/phlebotomists/${pid}/offer`, { token: TECH })).s === 403, 'technician cannot download an offer letter');
     ok((await call('GET', '/staff/phlebotomists', { token: A })).j.phlebotomists.find((x) => x.id === pid).offer === true, 'list shows the offer letter is available');
     { const r = await call('POST', `/staff/phlebotomists/${pid}/offer/send`, { token: A }); ok(r.s === 200 && r.j.sent === false && /aisensy_key/.test(r.j.error), 'send on WhatsApp reports the missing AiSensy key'); }

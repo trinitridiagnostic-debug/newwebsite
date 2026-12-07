@@ -10,6 +10,8 @@ class MiniPdf {
   public $pages = [];
   private $cur = '';
   private $logo = null;
+  private $bg = null;
+  private $stamp = null;
 
   public function __construct($logoPath = '') {
     if ($logoPath && is_file($logoPath) && ($info = @getimagesize($logoPath)) && $info[2] === IMAGETYPE_JPEG) {
@@ -62,6 +64,11 @@ class MiniPdf {
     $h = $w * $this->logo['h'] / $this->logo['w'];
     $this->cur .= sprintf("q %s 0 0 %s %s %s cm /Im1 Do Q\n", self::n($w), self::n($h), self::n($x), self::n(self::H - $y - $h));
   }
+  /** Full-page JPEG drawn behind the text on every page (letterhead artwork). */
+  public function setBackground($path) { if ($path && is_file($path) && ($i = @getimagesize($path)) && $i[2] === IMAGETYPE_JPEG) $this->bg = ['data' => file_get_contents($path), 'w' => $i[0], 'h' => $i[1]]; }
+  public function setStamp($path) { if ($path && is_file($path) && ($i = @getimagesize($path)) && $i[2] === IMAGETYPE_JPEG) $this->stamp = ['data' => file_get_contents($path), 'w' => $i[0], 'h' => $i[1]]; }
+  /** y is from the top of the page. */
+  public function stamp($x, $y, $w) { if (!$this->stamp) return; $h = $w * $this->stamp['h'] / $this->stamp['w']; $this->cur .= sprintf("q %s 0 0 %s %s %s cm /Im3 Do Q\n", self::n($w), self::n($h), self::n($x), self::n(self::H - $y - $h)); }
   public function hasLogo() { return (bool)$this->logo; }
   /** Called last: $footer(pdf, pageNo, total) can draw on each page. */
   public function output($footer = null) {
@@ -70,13 +77,17 @@ class MiniPdf {
     if ($footer) for ($i = 0; $i < $total; $i++) { $this->cur = ''; $footer($this, $i + 1, $total); $this->pages[$i] .= $this->cur; }
     $obj = [];
     $obj[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-    $kids = []; $first = $this->logo ? 6 : 5;
+    $kids = []; $bgId = $this->logo ? 6 : 5; $stId = $bgId + ($this->bg ? 1 : 0); $first = 5 + ($this->logo ? 1 : 0) + ($this->bg ? 1 : 0) + ($this->stamp ? 1 : 0);
     for ($i = 0; $i < $total; $i++) $kids[] = ($first + $i * 2) . ' 0 R';
     $obj[2] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . $total . ' >>';
     $obj[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
     $obj[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
     if ($this->logo) $obj[5] = ['<< /Type /XObject /Subtype /Image /Width ' . $this->logo['w'] . ' /Height ' . $this->logo['h'] . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($this->logo['data']) . ' >>', $this->logo['data']];
-    $res = '<< /Font << /F1 3 0 R /F2 4 0 R >>' . ($this->logo ? ' /XObject << /Im1 5 0 R >>' : '') . ' >>';
+    if ($this->bg) $obj[$bgId] = ['<< /Type /XObject /Subtype /Image /Width ' . $this->bg['w'] . ' /Height ' . $this->bg['h'] . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($this->bg['data']) . ' >>', $this->bg['data']];
+    if ($this->stamp) $obj[$stId] = ['<< /Type /XObject /Subtype /Image /Width ' . $this->stamp['w'] . ' /Height ' . $this->stamp['h'] . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($this->stamp['data']) . ' >>', $this->stamp['data']];
+    $xo = ($this->logo ? '/Im1 5 0 R ' : '') . ($this->bg ? '/Im2 ' . $bgId . ' 0 R ' : '') . ($this->stamp ? '/Im3 ' . $stId . ' 0 R' : '');
+    $res = '<< /Font << /F1 3 0 R /F2 4 0 R >>' . ($xo !== '' ? ' /XObject << ' . $xo . ' >>' : '') . ' >>';
+    if ($this->bg) foreach ($this->pages as $i => $c) $this->pages[$i] = sprintf("q %s 0 0 %s 0 0 cm /Im2 Do Q\n", self::n(self::W), self::n(self::H)) . $c;
     foreach ($this->pages as $i => $content) {
       $po = $first + $i * 2;
       $obj[$po] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources ' . $res . ' /Contents ' . ($po + 1) . ' 0 R >>';
