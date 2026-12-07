@@ -28,13 +28,14 @@
     p = p || {};
     var name = el('input', { value: p.name || '', maxlength: '60', placeholder: 'Full name' }), mob = el('input', { value: p.mobile || '', inputmode: 'tel', maxlength: '10', placeholder: '10-digit mobile' }),
       user = el('input', { value: p.username || '', maxlength: '30', placeholder: 'Login username', autocapitalize: 'off' }), pw = el('input', { type: 'text', placeholder: p.id ? 'Leave empty to keep the same' : 'At least 8 characters', autocomplete: 'off' }),
+      join = el('input', { type: 'date', value: p.joined || new Date(Date.now() + 19800000).toISOString().slice(0, 10) }),
       pcw = pinBox(p.pincodes || (p.pincode ? [p.pincode] : [])),
       loc = locPicker(p.district || '', p.taluka || ''), act = el('select', null, [el('option', { value: '1', text: 'Active', selected: p.active !== false }), el('option', { value: '0', text: 'Inactive (cannot log in)', selected: p.active === false })]);
     mob.addEventListener('input', function () { mob.value = mob.value.replace(/\D/g, '').slice(0, 10); });
     if (p.id) user.disabled = true;
     var ms = el('span', 'msg');
-    var node = el('div', 'form2', [fld('Name', name, 'full'), fld('Mobile', mob), fld('Username', user), fld('District', loc.ds), fld('Taluk', loc.ts), fld('PIN codes (add as many as the phlebotomist covers)', pcw.node, 'full'), fld(p.id ? 'New password' : 'Password', pw), p.id ? fld('Status', act) : null, ms]);
-    return { node: node, ms: ms, body: function () { var b = { name: name.value, mobile: mob.value, district: loc.ds.value, taluka: loc.ts.value, pincodes: pcw.get(), password: pw.value }; if (!p.id) b.username = user.value; else b.active = act.value === '1'; if (!b.password) delete b.password; return b; } };
+    var node = el('div', 'form2', [fld('Name', name, 'full'), fld('Mobile', mob), fld('Username', user), fld('District', loc.ds), fld('Taluk', loc.ts), fld('PIN codes (add as many as the phlebotomist covers)', pcw.node, 'full'), fld('Joining date (used in the offer letter)', join), fld(p.id ? 'New password' : 'Password', pw), p.id ? fld('Status', act) : null, ms]);
+    return { node: node, ms: ms, body: function () { var b = { name: name.value, mobile: mob.value, district: loc.ds.value, taluka: loc.ts.value, pincodes: pcw.get(), joined: join.value, password: pw.value }; if (!p.id) b.username = user.value; else b.active = act.value === '1'; if (!b.password) delete b.password; return b; } };
   }
   L.views.phlebs = function (page, _a, done) {
     var rows = [], fd = '', ft = '', fs = '', canEdit = can('staff'), sumBox = el('div'), listBox = el('div');
@@ -45,7 +46,7 @@
       var f = form(p);
       modal(p ? 'Edit phlebotomist' : 'Add phlebotomist', f.node, [{ text: 'Cancel', cls: 'ghost' }, { text: 'Save', keep: true, fn: function (close) {
         say(f.ms, 'Saving...', 'info');
-        api('POST', p ? '/staff/phlebotomists/' + encodeURIComponent(p.id) : '/staff/phlebotomists', f.body()).then(function () { close(); toast('Saved'); load(); }).catch(function (e) { say(f.ms, e.message, 'err'); });
+        api('POST', p ? '/staff/phlebotomists/' + encodeURIComponent(p.id) : '/staff/phlebotomists', f.body()).then(function (r) { close(); toast(!p && r.offer_sent ? 'Saved. Offer letter sent on WhatsApp.' : (!p && r.offer_error ? 'Saved. Offer letter not sent: ' + r.offer_error : 'Saved')); load(); }).catch(function (e) { say(f.ms, e.message, 'err'); });
       } }]);
     }
     function del(p) {
@@ -71,20 +72,12 @@
     function offerCtl(p) {
       if (!canEdit) return null;
       var base = '/staff/phlebotomists/' + encodeURIComponent(p.id) + '/offer', box = el('div', 'phc-offerbtns');
-      function pick() {
-        var inp = el('input', { type: 'file', accept: 'application/pdf,.pdf' }); inp.style.display = 'none'; document.body.appendChild(inp);
-        inp.onchange = function () {
-          var f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
-          if (f.size > 3000000) { toast('The PDF is too big. Keep it under 3 MB.'); return; }
-          var rd = new FileReader(); rd.onload = function () { toast('Uploading...'); api('POST', base, { file: rd.result }).then(function () { toast('Offer letter uploaded'); load(); }).catch(function (e) { toast(e.message); }); }; rd.readAsDataURL(f);
-        };
-        inp.click();
-      }
-      if (p.offer) {
-        box.appendChild(btn('Download', 'ghost', function () { api('GET', base, undefined, { blob: true }).then(function (b) { var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'Offer-letter-' + p.name.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 20000); }).catch(function (e) { toast(e.message); }); }));
-        box.appendChild(btn('Replace', 'ghost', pick));
-        box.appendChild(btn('Remove', 'ghost', function () { L.confirmBox('Remove the offer letter of ' + p.name + '?', 'Remove', function () { api('POST', base + '/delete').then(function () { toast('Removed'); load(); }).catch(function (e) { toast(e.message); }); }); }));
-      } else box.appendChild(btn('Upload offer letter', '', pick));
+      box.appendChild(btn('Download', 'ghost', function () { api('GET', base, undefined, { blob: true }).then(function (b) { var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'Offer-letter-' + p.name.replace(/[^A-Za-z0-9]+/g, '-') + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 20000); }).catch(function (e) { toast(e.message); }); }));
+      var sb = btn('Send on WhatsApp', '', function () {
+        sb.disabled = true; toast('Sending...');
+        api('POST', base + '/send').then(function (r) { sb.disabled = false; toast(r.sent ? 'Offer letter sent on WhatsApp to ' + p.name : 'Not sent: ' + r.error); }).catch(function (e) { sb.disabled = false; toast(e.message); });
+      });
+      box.appendChild(sb);
       return box;
     }
     function counts() { var c = {}; rows.forEach(function (p) { if (p.active && p.district) c[p.district] = (c[p.district] || 0) + 1; }); return c; }

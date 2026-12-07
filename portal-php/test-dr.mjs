@@ -16,7 +16,7 @@ if (preg_match('#/payments/qr_codes$#', $p)) { echo json_encode(['id' => 'qr_' .
 if (preg_match('#/qr_codes/([^/]+)/payments$#', $p, $m)) { echo json_encode(['items' => file_exists('${PAID}') ? [['id' => 'pay_POLL1', 'status' => 'captured', 'amount' => (int)file_get_contents('${PAID}')]] : []]); exit; }
 echo json_encode(['ok' => true]);`);
 const srv = spawn('php', ['-S', `127.0.0.1:${P1}`, '-t', dir, path.join(dir, 'index.php')], { cwd: dir, stdio: 'ignore', env: { ...process.env, PORTAL_STORAGE: store, PORTAL_LAB_KEY: 'k', PORTAL_ORIGINS: ORIGIN, PORTAL_OTP_PROVIDER: 'dev', PORTAL_OTP_COOLDOWN: '0',
-  PORTAL_RZP_KEY: 'rzp_test_k', PORTAL_RZP_SECRET: 'sek', PORTAL_RZP_WEBHOOK: WH, PORTAL_RZP_BASE: `http://127.0.0.1:${P2}/v1`, PORTAL_AISENSY_KEY: 'ak', PORTAL_AISENSY_PIN: 'pin_01', PORTAL_AISENSY_BOOKING: 'book_01', PORTAL_AISENSY_BASE: `http://127.0.0.1:${P2}`, PORTAL_AISENSY_INVOICE: 'invoice_01', PORTAL_PUBLIC_URL: 'https://trinetridiagnostics.com' } });
+  PORTAL_RZP_KEY: 'rzp_test_k', PORTAL_RZP_SECRET: 'sek', PORTAL_RZP_WEBHOOK: WH, PORTAL_RZP_BASE: `http://127.0.0.1:${P2}/v1`, PORTAL_AISENSY_KEY: 'ak', PORTAL_AISENSY_PIN: 'pin_01', PORTAL_AISENSY_BOOKING: 'book_01', PORTAL_AISENSY_OFFER: 'offer_01', PORTAL_AISENSY_BASE: `http://127.0.0.1:${P2}`, PORTAL_AISENSY_INVOICE: 'invoice_01', PORTAL_PUBLIC_URL: 'https://trinetridiagnostics.com' } });
 const mock = spawn('php', ['-S', `127.0.0.1:${P2}`, path.join(tmp, 'mock.php')], { stdio: 'ignore' });
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL:', m); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,6 +66,13 @@ try {
   writeFileSync(PAID, '34000'); r = await call('GET', `/staff/dr/bookings/${bk.id}/status`, { token: DR }); ok(r.j.paid === true && r.j.booking.status === 'confirmed' && r.j.booking.order_code && /^\d{6}$/.test(r.j.booking.pin), 'paid: confirmed, order created, PIN shown to doctor');
   { const bm = log().filter((l) => l.path.endsWith('/campaign/t1/api/v2') && l.body.campaignName === 'book_01'); ok(bm.length === 1 && bm[0].body.destination === '919811000001' && bm[0].body.templateParams.length === 5 && bm[0].body.templateParams[0] === 'Gopal' && /^TD-/.test(bm[0].body.templateParams[1]), 'booking confirmation sent to the patient on WhatsApp'); }
   { const pm = log().filter((l) => l.path.endsWith('/campaign/t1/api/v2') && l.body.campaignName === 'pin_01'); ok(pm.length === 1 && pm[0].body.destination === '919811000001' && pm[0].body.templateParams.length === 1 && pm[0].body.templateParams[0] === r.j.booking.pin && pm[0].body.buttons[0].parameters[0].text === r.j.booking.pin, 'verification PIN sent to the patient on WhatsApp after the doctor booking is paid'); }
+  { const pr = await call('POST', '/staff/phlebotomists', { token: A, body: { name: 'Ajay Chandan', mobile: '9811000077', username: 'ajaych', password: 'Phlebo#2026', district: 'Bidar', taluka: 'Bidar', pincodes: ['585401'], joined: '2026-12-01' } });
+    ok(pr.s === 201 && pr.j.offer_sent === true, 'onboarding a phlebotomist sends the offer letter');
+    const om = log().filter((l) => l.path.endsWith('/campaign/t1/api/v2') && l.body.campaignName === 'offer_01');
+    ok(om.length === 1 && om[0].body.destination === '919811000077' && om[0].body.templateParams.length === 1 && om[0].body.templateParams[0] === 'Ajay Chandan' && /\/portal-api\/public\/offer\//.test(om[0].body.media.url), 'offer letter template: name plus PDF link');
+    const u = om[0].body.media.url.replace(/^.*\/portal-api/, ''); const f = await fetch(B + u, { headers: { Origin: ORIGIN } }); const bb = Buffer.from(await f.arrayBuffer());
+    ok(f.status === 200 && bb.slice(0, 4).toString() === '%PDF', 'signed offer link serves the PDF without login');
+    const bad = await fetch(B + u.replace(/s=[^&]*/, 's=bad'), { headers: { Origin: ORIGIN } }); ok(bad.status === 404, 'tampered offer link refused'); }
   const code = r.j.booking.order_code; r = await call('GET', `/staff/orders/${code}`, { token: A }); const o = r.j.order;
   ok(o && o.kind === 'home' && o.amount === 340 && o.paid === 340 && o.due === 0 && o.name === 'Gopal' && o.ref_doctor === 'Dr Ravi', 'lab order: home visit, 340 fully paid, referred by Dr Ravi');
   ok(/Do NOT collect/.test(o.notes || '') && /Rs 600/.test(o.notes || ''), 'lab note says do not collect money from patient');
