@@ -77,7 +77,11 @@
   }
   V.home = function (page) {
     header(null);
-    page.appendChild(el('div', 'hello', ['Quick Links']));
+    var hr = new Date().getHours(), gr = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+    var chipO = el('b', { text: '0' }), chipP = el('b', { text: '0' }), hero = el('div', 'hero', [el('div', 'hg', [gr + ',']), el('div', 'hn', [ME.name.split(' ')[0] + ' \ud83d\udc4b']), el('div', 'hd', [new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })]),
+      el('div', 'hchips', [el('a', { class: 'hchip', href: '#orders' }, [chipO, el('span', { text: 'to do' })]), el('a', { class: 'hchip', href: '#pool' }, [chipP, el('span', { text: 'open to pick' })])])]);
+    page.appendChild(hero); page.appendChild(el('div', 'hello', ['Quick Links']));
+    function countTo(node, n) { var from = parseInt(node.textContent, 10) || 0; if (from === n) return; var t0 = performance.now(); (function f(t) { var p = Math.min(1, (t - t0) / 700); node.textContent = Math.round(from + (n - from) * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(f); })(t0); }
     var grid = el('div', 'grid'), badge = {};
     function tile(key, label, icon, hash, fn) {
       var b = el('button', { type: 'button', onclick: fn || function () { location.hash = hash; } }, [svg(icon, 30), el('span', { text: label })]); b.appendChild(el('span', { class: 'n', hidden: true })); grid.appendChild(b); badge[key] = $('.n', b);
@@ -85,7 +89,7 @@
     tile('orders', 'Orders', 'orders', '#orders'); tile('served', 'Served', 'served', '#served'); tile('pool', 'Pick Order', 'pool', '#pool');
     tile('sched', 'Schedule', 'sched', '#schedule'); tile('leave', 'Leave', 'leave', '#leave'); tile('pw', 'Password', 'pw', '#password'); tile('offer', 'Offer letter', 'offer', null, downloadOffer); tile('out', 'Logout', 'out', null, function () { logout(); });
     var bar = el('div', 'leavebar', ['You are on leave today. You cannot pick new visits.']); bar.hidden = true; page.appendChild(bar); var sb = el('a', { class: 'schedbar', href: '#schedule' }); sb.hidden = true; page.appendChild(sb); page.appendChild(grid);
-    function load() { api('GET', '/staff/phleb/home').then(function (d) { [['orders', d.orders], ['pool', d.pool]].forEach(function (x) { badge[x[0]].textContent = x[1]; badge[x[0]].hidden = !x[1]; }); bar.hidden = !d.on_leave; sb.hidden = !d.sched_unset; sb.textContent = 'Tell us your availability for ' + d.sched_unset + ' more day' + (d.sched_unset > 1 ? 's' : '') + '. Tap to set your schedule.'; }).catch(function (e) { toast(e.message); }); }
+    function load() { api('GET', '/staff/phleb/home').then(function (d) { countTo(chipO, d.orders || 0); countTo(chipP, d.pool || 0); [['orders', d.orders], ['pool', d.pool]].forEach(function (x) { badge[x[0]].textContent = x[1]; badge[x[0]].hidden = !x[1]; }); bar.hidden = !d.on_leave; sb.hidden = !d.sched_unset; sb.textContent = 'Tell us your availability for ' + d.sched_unset + ' more day' + (d.sched_unset > 1 ? 's' : '') + '. Tap to set your schedule.'; }).catch(function (e) { toast(e.message); }); }
     load(); timer = setInterval(load, 30000);
   };
   function card(o, onTap, extra) {

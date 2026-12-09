@@ -1,0 +1,76 @@
+/* Phlebotomist app: polish layer (colours, depth, motion). Loaded after phleb.css. */
+:root{--teal:#2f7f8c;--blue:#2a4a8f;--blue2:#213c75;--ease:cubic-bezier(.2,.8,.2,1)}
+body{background:linear-gradient(180deg,#e9f0fa 0,#f5f7fb 280px) fixed,#f5f7fb}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes popin{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+@keyframes slidein{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes pulsebadge{0%,100%{box-shadow:0 0 0 0 rgba(232,131,42,.55)}60%{box-shadow:0 0 0 7px rgba(232,131,42,0)}}
+@keyframes shine{from{background-position:-200% 0}to{background-position:200% 0}}
+@keyframes ripple{to{transform:scale(2.6);opacity:0}}
+@keyframes toastin{from{opacity:0;transform:translate(-50%,16px) scale(.94)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes backdrop{from{opacity:0}to{opacity:1}}
+/* header */
+.top{background:linear-gradient(120deg,#223f82 0,#2a5f93 55%,#2f7f8c 100%);border-radius:0 0 22px 22px;box-shadow:0 8px 22px rgba(34,63,130,.28);margin-bottom:4px}
+.top .av{background:linear-gradient(145deg,#fff,#dfeaf7);box-shadow:0 0 0 3px rgba(255,255,255,.35);animation:floaty 4s ease-in-out infinite}
+.top button{border-radius:12px;transition:background .2s,transform .15s}.top button:active{transform:scale(.9);background:rgba(255,255,255,.18)}
+.sos{background:rgba(255,255,255,.1);transition:all .25s}.sos.on{background:#d93a2b;box-shadow:0 0 0 0 rgba(217,58,43,.6);animation:pulsebadge 1.4s infinite}
+main{padding-top:16px}
+/* page content enters one after another */
+#page>*{animation:rise .55s var(--ease) both}
+#page>*:nth-child(2){animation-delay:.06s}#page>*:nth-child(3){animation-delay:.12s}#page>*:nth-child(4){animation-delay:.18s}#page>*:nth-child(5){animation-delay:.24s}#page>*:nth-child(6){animation-delay:.3s}#page>*:nth-child(n+7){animation-delay:.36s}
+/* home */
+.hero{position:relative;overflow:hidden;color:#fff;border-radius:22px;padding:18px 18px 16px;margin-bottom:14px;background:linear-gradient(135deg,#2a4a8f,#2f7f8c 70%,#4cae9d);box-shadow:0 12px 28px rgba(42,74,143,.28)}
+.hero:before,.hero:after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.12);animation:floaty 6s ease-in-out infinite}
+.hero:before{width:150px;height:150px;right:-40px;top:-50px}.hero:after{width:90px;height:90px;right:60px;bottom:-45px;animation-delay:1.2s}
+.hero .hg{opacity:.85;font-size:.95rem}.hero .hn{font-size:1.6rem;font-weight:800;margin:2px 0}.hero .hd{opacity:.8;font-size:.9rem}
+.hchips{display:flex;gap:10px;margin-top:14px;position:relative;z-index:1}
+.hchip{flex:1;text-decoration:none;color:#fff;background:rgba(255,255,255,.18);backdrop-filter:blur(4px);border-radius:14px;padding:10px 12px;display:flex;align-items:baseline;gap:8px;transition:transform .2s,background .2s}
+.hchip:active{transform:scale(.96);background:rgba(255,255,255,.28)}.hchip b{font-size:1.5rem;line-height:1}.hchip span{font-size:.82rem;opacity:.9}
+.hello{font-size:1.05rem;font-weight:800;color:#33425a;margin:16px 4px 10px;letter-spacing:.2px}
+.grid{background:none;border:0;gap:12px;overflow:visible;grid-template-columns:repeat(3,1fr)}
+.grid button{position:relative;border:0!important;border-radius:20px;background:#fff;box-shadow:0 6px 16px rgba(30,50,90,.09);padding:16px 6px 13px;gap:9px;font-weight:700;color:#33425a;transition:transform .25s var(--ease),box-shadow .25s;animation:popin .5s var(--ease) both}
+.grid button:nth-child(1){animation-delay:.08s}.grid button:nth-child(2){animation-delay:.13s}.grid button:nth-child(3){animation-delay:.18s}.grid button:nth-child(4){animation-delay:.23s}.grid button:nth-child(5){animation-delay:.28s}.grid button:nth-child(6){animation-delay:.33s}.grid button:nth-child(7){animation-delay:.38s}.grid button:nth-child(8){animation-delay:.43s}
+.grid button:hover{transform:translateY(-3px);box-shadow:0 12px 22px rgba(30,50,90,.14)}.grid button:active{transform:scale(.94)}
+.grid svg{box-sizing:content-box;width:26px;height:26px;padding:11px;border-radius:16px;transition:transform .35s var(--ease)}.grid button:hover svg{transform:rotate(-8deg) scale(1.08)}
+.grid button:nth-child(1) svg{stroke:#2a4a8f;background:#e4ebfa}.grid button:nth-child(2) svg{stroke:#1f9a5a;background:#dff3e8}.grid button:nth-child(3) svg{stroke:#7b3fa0;background:#efe4f6}
+.grid button:nth-child(4) svg{stroke:#e8832a;background:#fdeedd}.grid button:nth-child(5) svg{stroke:#d9487b;background:#fbe3ec}.grid button:nth-child(6) svg{stroke:#2f7f8c;background:#dcf0f2}
+.grid button:nth-child(7) svg{stroke:#3f5bd0;background:#e3e8fb}.grid button:nth-child(8) svg{stroke:#6b7385;background:#eceff3}
+.grid .n{top:8px;right:18%;animation:pulsebadge 1.8s infinite}
+.schedbar,.leavebar{border-radius:16px;box-shadow:0 4px 12px rgba(30,50,90,.07)}
+/* visit cards */
+.card{border:0;border-left:6px solid #5b82d6;border-radius:18px;box-shadow:0 8px 20px rgba(30,50,90,.09);transition:transform .22s var(--ease),box-shadow .22s;overflow:hidden}
+button.card:active{transform:scale(.985)}.card:has(.st.started){border-left-color:#f0a030}.card:has(.st.collected){border-left-color:#2e9e5b}
+.card .nm{font-size:1.08rem}.card .id{font-weight:600;color:#6b7a90;font-size:.9rem;letter-spacing:.3px}
+.st{padding:4px 11px;border-radius:999px;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase}
+.st.started{box-shadow:0 0 0 0 rgba(240,160,48,.5);animation:pulsebadge 2s infinite}
+.pin{border-left-color:#7b3fa0}
+/* buttons */
+.btn,.big{position:relative;overflow:hidden;border-radius:14px;transition:transform .15s var(--ease),box-shadow .25s,filter .2s;-webkit-user-select:none;user-select:none}
+.btn{border:1.5px solid #cfdaee;background:#fff;box-shadow:0 2px 6px rgba(30,50,90,.06)}
+.btn.pri,.big{background:linear-gradient(135deg,#2a4a8f,#2f7f8c);border:0;color:#fff;box-shadow:0 8px 18px rgba(42,74,143,.32)}
+.btn.go{background:linear-gradient(135deg,#1f9a5a,#34b97a);border:0;box-shadow:0 8px 18px rgba(31,154,90,.32)}
+.btn:active,.big:active{transform:scale(.96)}.btn:disabled,.big:disabled{filter:grayscale(.4);box-shadow:none}
+.pbtn{background:linear-gradient(135deg,#ff9800,#ff7a18)!important;box-shadow:0 8px 18px rgba(255,140,0,.38)!important}.pbtn:disabled{background:#a9b6cc!important;box-shadow:none!important}
+.rip{position:absolute;border-radius:50%;background:rgba(255,255,255,.55);width:30px;height:30px;margin:-15px 0 0 -15px;transform:scale(0);animation:ripple .6s ease-out forwards;pointer-events:none}
+.btn:not(.pri):not(.go) .rip{background:rgba(42,74,143,.18)}
+/* forms and inputs */
+input,textarea,select{transition:border-color .2s,box-shadow .2s}
+input:focus,textarea:focus,select:focus{outline:0;border-color:#2f7f8c;box-shadow:0 0 0 4px rgba(47,127,140,.18)}
+.form{border:0;border-radius:18px;box-shadow:0 8px 20px rgba(30,50,90,.08)}
+.slot{border-radius:14px}.slot:active{transform:scale(.94)}
+.pininp{border:2px solid #bcd0ee;border-radius:14px}
+/* sample screens */
+.smp{border-left-color:#2f7f8c}.psec,.codebox,.vtab{animation:rise .5s var(--ease) both}
+.vr{animation:slidein .45s var(--ease) both}.vr:nth-child(2){animation-delay:.05s}.vr:nth-child(3){animation-delay:.1s}.vr:nth-child(4){animation-delay:.15s}.vr:nth-child(5){animation-delay:.2s}
+.codebox{border-radius:16px;box-shadow:0 6px 16px rgba(30,50,90,.08)}.vtab{border-radius:16px;box-shadow:0 6px 16px rgba(30,50,90,.1)}
+.pth{border-radius:14px;box-shadow:0 6px 14px rgba(30,50,90,.18);animation:popin .45s var(--ease) both}
+.pbar{border-radius:18px 18px 0 0}
+.ck{animation:rise .5s var(--ease) both}.ckexp{border-radius:12px}
+/* feedback */
+.toast{animation:toastin .35s var(--ease) both;background:rgba(24,32,50,.94);box-shadow:0 10px 26px rgba(0,0,0,.28);backdrop-filter:blur(6px)}
+.modalbg{animation:backdrop .25s both}.modal{border-radius:20px;animation:popin .3s var(--ease) both}
+\.empty{color:#8a95a8}
+.imgov{animation:backdrop .25s both}.imgov img{animation:popin .35s var(--ease) both}
+.login form,.auth .box{animation:rise .7s var(--ease) both}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
