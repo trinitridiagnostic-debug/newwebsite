@@ -184,7 +184,7 @@
     var ov = el('div', { class: 'imgov', onclick: function () { ov.remove(); } }, [el('img', { src: src, alt: 'Photo' }), el('div', { class: 'imgx', text: 'Tap to close' })]); document.body.appendChild(ov);
   }
   function sampleCard(o, draw, act) {
-    var c = el('div', 'card smp'), base = '/staff/phleb/orders/' + encodeURIComponent(o.code), st = null, editing = null, stream = null;
+    var c = el('div', 'card smp'), base = '/staff/phleb/orders/' + encodeURIComponent(o.code), st = null, editing = null, stream = null, stage = 'scan';
     function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
     function post(path, body, ok) { return api('POST', base + path, body).then(function (r) { st = r; render(); if (ok) toast(ok); return r; }).catch(function (e) { toast(e.message); }); }
     function photoSection(kind, title, hint) {
@@ -241,6 +241,7 @@
       }).catch(function () { wrap.hidden = true; say(msg, 'The camera could not open. Type the barcode below.', 'info'); });
     }
     function render() {
+      if (stage === 'checkout') return renderCheckout();
       stopCam(); c.textContent = '';
       c.appendChild(photoSection('empty', 'Upload EMPTY Vial Image', 'Take one photo showing all the empty vials together.'));
       if (st.empty) {
@@ -264,18 +265,35 @@
         sel.onchange = function () { if (sel.value) post('/vials', { type: sel.value }); }; c.appendChild(sel);
       }
       var allBc = st.empty && st.vials.length && st.vials.every(function (v) { return v.barcode; });
-      if (allBc) c.appendChild(photoSection('filled', 'Upload FILLED Vial Image', 'Take one photo showing all the filled vials together. The stickers must be readable.'));
-      if (allBc && st.filled) {
-        var sf = el('div', 'psec'); sf.appendChild(el('div', 'ptitle', ['Your selfie'])); sf.appendChild(el('div', 'meta', ['Take it while you remove your PPE, after the sample is collected.']));
-        if (PIC.selfie) sf.appendChild(el('img', { class: 'thumb', src: PIC.selfie, alt: 'Selfie' }));
-        sf.appendChild(el('button', { type: 'button', class: 'btn' + (st.selfie ? '' : ' pri'), text: st.selfie ? 'Retake selfie' : 'Capture selfie', onclick: function () { shot('user', function (d) { PIC.selfie = d; post('/selfie', { image: d }, 'Selfie saved'); }); } })); c.appendChild(sf);
-      }
-      if (st.missing.length) c.appendChild(el('div', 'meta', ['Still needed: ' + st.missing.join('; ')]));
-      var go = el('button', { type: 'button', class: 'btn go', style: 'width:100%', text: 'Sample collected', onclick: function () { var self = this; if (confirm('Confirm that the sample of ' + o.name + ' has been collected?')) act('collected', 'Marked as collected').call(self); } });
-      go.disabled = !st.complete; c.appendChild(go);
+      var due = o.due != null ? o.due : 0;
+      var bar = el('div', 'pbar'), go = el('button', { type: 'button', class: 'btn pbtn', text: 'PROCEED' });
+      bar.appendChild(el('div', 'ptot', [el('span', { text: 'Total Tests (' + (o.tests ? o.tests.length : 0) + ')' }), el('b', { text: 'Amount : ₹' + due })]));
+      go.disabled = !allBc;
+      go.onclick = function () {
+        if (st.filled) { stage = 'checkout'; render(); window.scrollTo(0, 0); return; }
+        shot('environment', function (d) { PIC.filled = d; api('POST', base + '/vials/photo', { kind: 'filled', image: d }).then(function (r) { st = r; stage = 'checkout'; toast('Filled vial image uploaded successfully'); render(); window.scrollTo(0, 0); }).catch(function (e) { toast(e.message); }); });
+      };
+      bar.appendChild(go); c.appendChild(bar);
+      if (!allBc) c.appendChild(el('div', 'meta', ['Take the empty vials photo and scan every vial barcode to continue.']));
     }
+    function renderCheckout() {
+      stopCam(); c.textContent = '';
+      var age = (o.age != null ? o.age : '') + (o.sex ? ' | ' + String(o.sex).toLowerCase() : '');
+      c.appendChild(el('div', 'ck', [el('div', 'ckname', [o.name + (age ? ' (' + age + ')' : '')]), el('div', 'cktests', [(o.tests || []).join(', ')]),
+        el('div', 'ckvials', st.vials.map(function (v) { return el('div', null, [v.type.toUpperCase() + ' : ' + v.barcode]); })),
+        el('div', 'ckexp', ['Report expected in 24 Hours']), el('div', 'ckproc', ['Your order will be processed at Trinetri Diagnostics'])]));
+      var sf = el('div', 'cksel');
+      var cap = el('button', { type: 'button', class: 'btn selfiebtn', text: st.selfie ? 'Retake Selfie' : 'Capture Selfie', onclick: function () { shot('user', function (d) { PIC.selfie = d; post('/selfie', { image: d }, 'Selfie saved'); }); } });
+      sf.appendChild(cap); if (st.selfie && PIC.selfie) sf.appendChild(el('button', { type: 'button', class: 'link', text: 'View Image', onclick: function () { showPhoto(PIC.selfie); } })); else if (st.selfie) sf.appendChild(el('span', 'meta', ['Saved']));
+      c.appendChild(sf); c.appendChild(el('div', 'cknote', ['Note: Take Selfie while removing PPE']));
+      c.appendChild(el('button', { type: 'button', class: 'link', style: 'margin:10px 0', text: '← Back to vial scan', onclick: function () { stage = 'scan'; render(); } }));
+      var bar = el('div', 'pbar'), sub = el('button', { type: 'button', class: 'btn pbtn go', text: 'Submit  ›', onclick: function () { var self = this; if (confirm('Confirm that the sample of ' + o.name + ' has been collected?')) act('collected', 'Marked as collected').call(self); } });
+      bar.appendChild(el('div', 'ptot', [el('b', { text: due0() })])); sub.disabled = !st.complete; bar.appendChild(sub); c.appendChild(bar);
+      if (st.missing.length) c.appendChild(el('div', 'meta', ['Still needed: ' + st.missing.join('; ')]));
+    }
+    function due0() { return (o.due != null && o.due > 0) ? 'To collect: ₹' + o.due : 'Paid'; }
     c.appendChild(el('div', 'empty', ['Loading...']));
-    api('GET', base + '/vials').then(function (r) { st = r; if (!st.vials.length) api('POST', base + '/vials/plan', { types: plannedTypes(o) }).then(function (r2) { st = r2; render(); }).catch(function (e) { toast(e.message); st = r; render(); }); else render(); }).catch(function (e) { c.textContent = ''; c.appendChild(el('div', 'empty', [e.message])); });
+    api('GET', base + '/vials').then(function (r) { st = r; if (st.filled && st.empty && st.vials.length && st.vials.every(function (v) { return v.barcode; })) stage = 'checkout'; if (!st.vials.length) api('POST', base + '/vials/plan', { types: plannedTypes(o) }).then(function (r2) { st = r2; render(); }).catch(function (e) { toast(e.message); st = r; render(); }); else render(); }).catch(function (e) { c.textContent = ''; c.appendChild(el('div', 'empty', [e.message])); });
     return c;
   }
   V.order = function (page, code) {
