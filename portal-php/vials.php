@@ -1,8 +1,9 @@
 <?php
-/* Sample vials: the phlebotomist photographs each EMPTY vial, scans/types its barcode, photographs the FILLED vial, and takes a selfie,
+/* Sample vials: ONE photo of the empty vials, then for each vial a 4-digit code (first 2 letters of the patient's name + last 2 digits of the barcode) and a scan of the barcode, ONE photo of the filled vials, and a selfie,
    all before the visit can be marked "sample collected". The lab sees the photos on the order and marks the samples verified. */
 
-const VIAL_TYPES = ['EDTA (lavender top)', 'Serum / SST (gold or red top)', 'Fluoride (grey top)', 'Citrate (blue top)', 'Heparin (green top)', 'Urine container', 'Stool container', 'Swab / other'];
+const VIAL_TYPES = ['Serum', 'EDTA', 'Fluoride', 'Citrate', 'Heparin', 'ESR', 'Urine', 'Stool', 'Swab / other'];
+const VIAL_TYPES_OLD = ['EDTA (lavender top)', 'Serum / SST (gold or red top)', 'Fluoride (grey top)', 'Citrate (blue top)', 'Heparin (green top)', 'Urine container', 'Stool container', 'Swab / other'];
 
 function vialDir() { $d = cfg()['storage_dir'] . '/vials'; if (!is_dir($d)) @mkdir($d, 0775, true); return $d; }
 function vialJpeg($img, $what) {
@@ -13,16 +14,19 @@ function vialJpeg($img, $what) {
 }
 function vialSave($raw, $prefix) { $f = $prefix . '-' . bin2hex(random_bytes(4)) . '.jpg'; if (@file_put_contents(vialDir() . '/' . $f, $raw, LOCK_EX) === false) throw new Exception('Cannot save the photo.'); return $f; }
 function vialUnlink($f) { if ($f) @unlink(vialDir() . '/' . basename($f)); }
-function vialView($v) { return ['id' => $v['id'], 'seq' => (int)$v['seq'], 'type' => $v['vtype'], 'barcode' => (string)$v['barcode'], 'empty' => !empty($v['empty_file']), 'filled' => !empty($v['filled_file'])]; }
+function vialView($v) { return ['id' => $v['id'], 'seq' => (int)$v['seq'], 'type' => $v['vtype'], 'barcode' => (string)$v['barcode'], 'code' => (string)($v['code4'] ?? '')]; }
+function vialPrefix($o) { $p = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)$o['name'])); return str_pad(substr($p, 0, 2), 2, 'X'); }
 function vialList($oid) { return all('SELECT * FROM vials WHERE order_id=? ORDER BY seq, created', [$oid]); }
 function vialDone($o) {   /* what is still missing before the sample can be marked collected */
   $vs = vialList($o['id']); $miss = [];
+  if (empty($o['ph_empty'])) $miss[] = 'Empty vial photo';
   if (!$vs) $miss[] = 'Add at least one vial.';
-  foreach ($vs as $v) { $n = 'Vial ' . (int)$v['seq']; if (empty($v['empty_file'])) $miss[] = $n . ': empty vial photo'; if ($v['barcode'] === '' || $v['barcode'] === null) $miss[] = $n . ': barcode'; if (empty($v['filled_file'])) $miss[] = $n . ': filled vial photo'; }
+  foreach ($vs as $v) if ($v['barcode'] === '' || $v['barcode'] === null) $miss[] = $v['vtype'] . ' barcode';
+  if (empty($o['ph_filled'])) $miss[] = 'Filled vial photo';
   if (empty($o['ph_selfie'])) $miss[] = 'Your selfie';
   return $miss;
 }
-function vialState($o) { $m = vialDone($o); return ['vials' => array_map('vialView', vialList($o['id'])), 'selfie' => !empty($o['ph_selfie']), 'missing' => $m, 'complete' => !$m, 'types' => VIAL_TYPES]; }
+function vialState($o) { $m = vialDone($o); return ['vials' => array_map('vialView', vialList($o['id'])), 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'prefix' => vialPrefix($o), 'missing' => $m, 'complete' => !$m, 'types' => VIAL_TYPES]; }
 function vialOrder($code, $me) {
   $o = one("SELECT * FROM orders WHERE code=? AND kind='home'", [$code]);
   if (!$o || $o['ph_id'] !== $me) throw new HttpErr(404, 'Visit not found.');
@@ -46,8 +50,19 @@ function vialRoutes($path, $m, $s) {
       $raw = vialJpeg(field(body(1500000), 'image'), 'selfie'); $f = vialSave($raw, 'self-' . $o['id']); vialUnlink($o['ph_selfie']);
       q('UPDATE orders SET ph_selfie=? WHERE id=?', [$f, $o['id']]); out(vialState(sFresh($o['id'])));
     }
+    if ($kind === 'vials' && $vid === 'photo' && $m === 'POST') {   /* ONE photo for all empty vials, ONE for all filled vials */
+      $b = body(1500000); $k = field($b, 'kind') === 'filled' ? 'filled' : 'empty'; $col = 'ph_' . $k;
+      if ($k === 'filled' && empty($o['ph_empty'])) throw bad('Take the empty vial photo first.');
+      $raw = vialJpeg(field($b, 'image'), $k . ' vial'); $f = vialSave($raw, 'o-' . $o['id'] . '-' . $k); vialUnlink($o[$col]);
+      q('UPDATE orders SET ' . $col . '=? WHERE id=?', [$f, $o['id']]); out(vialState(sFresh($o['id'])));
+    }
+    if ($kind === 'vials' && $vid === 'plan' && $m === 'POST') {   /* vials needed for the tests, worked out in the app */
+      if (!vialList($o['id'])) { $ts = field(body(), 'types'); $ts = is_array($ts) ? array_slice($ts, 0, 12) : [];
+        $n = 0; foreach ($ts as $t) { $t = clean((string)$t, 40); if ($t === '') continue; $n++; q('INSERT INTO vials (id, order_id, seq, vtype, barcode, created) VALUES (?,?,?,?,?,?)', [rnd(9), $o['id'], $n, $t, '', nowms()]); } }
+      out(vialState(sFresh($o['id'])));
+    }
     if ($kind === 'vials' && $vid === '' && $m === 'POST') {
-      $b = body(); $type = clean(field($b, 'type'), 40); if (!in_array($type, VIAL_TYPES, true)) $type = VIAL_TYPES[0];
+      $b = body(); $type = clean(field($b, 'type'), 40); if ($type === '') $type = VIAL_TYPES[0];
       $c = one('SELECT COUNT(*) AS n, COALESCE(MAX(seq),0) AS mx FROM vials WHERE order_id=?', [$o['id']]); if ((int)$c['n'] >= 12) throw bad('That is the maximum number of vials for one visit.');
       $id = rnd(9); q('INSERT INTO vials (id, order_id, seq, vtype, barcode, created) VALUES (?,?,?,?,?,?)', [$id, $o['id'], (int)$c['mx'] + 1, $type, '', nowms()]); out(vialState($o), 201);
     }
@@ -61,9 +76,16 @@ function vialRoutes($path, $m, $s) {
     }
     if ($act === '' && $m === 'POST') {   /* save barcode and/or type */
       $b = body(); $sets = []; $args = [];
-      if (array_key_exists('type', $b)) { $t = clean(field($b, 'type'), 40); if (in_array($t, VIAL_TYPES, true)) { $sets[] = 'vtype=?'; $args[] = $t; } }
+      if (array_key_exists('type', $b)) { $t = clean(field($b, 'type'), 40); if ($t !== '') { $sets[] = 'vtype=?'; $args[] = $t; } }
       if (array_key_exists('barcode', $b)) {
-        $bc = vialBarcode(field($b, 'barcode')); $dup = one('SELECT order_id FROM vials WHERE barcode=? AND id<>?', [$bc, $v['id']]);
+        $bc = vialBarcode(field($b, 'barcode')); $c4 = strtoupper(trim((string)field($b, 'code')));
+        if ($c4 !== '') {   /* the 4-digit code: first 2 letters of the patient's name + last 2 digits of the barcode */
+          if (!preg_match('/^[A-Z]{2}[0-9]{2}$/', $c4)) throw bad('The code is 2 letters and 2 digits, for example ' . vialPrefix($o) . '78.');
+          if (substr($c4, 0, 2) !== vialPrefix($o)) throw bad('The code must start with the first 2 letters of the patient\'s name: ' . vialPrefix($o) . '.');
+          if (substr($bc, -2) !== substr($c4, 2)) throw bad('This barcode ends with ' . substr($bc, -2) . ', not ' . substr($c4, 2) . '. Scan the right vial.');
+          $sets[] = 'code4=?'; $args[] = $c4;
+        }
+        $dup = one('SELECT order_id FROM vials WHERE barcode=? AND id<>?', [$bc, $v['id']]);
         if ($dup) throw bad('This barcode is already used on another vial. Check the sticker.'); $sets[] = 'barcode=?'; $args[] = $bc;
       }
       if ($sets) { $args[] = $v['id']; q('UPDATE vials SET ' . implode(', ', $sets) . ' WHERE id=?', $args); } out(vialState(sFresh($o['id'])));
@@ -76,12 +98,13 @@ function vialRoutes($path, $m, $s) {
     $o = one('SELECT * FROM orders WHERE code=?', [rawurldecode($r[1])]); if (!$o) throw new HttpErr(404, 'Order not found.');
     if ($r[2] === 'vials' && $m === 'GET') {
       need($s, 'view'); $ph = $o['ph_id'] ? one('SELECT name FROM staff WHERE id=?', [$o['ph_id']]) : null; $vb = !empty($o['sample_ok_by']) ? one('SELECT name FROM staff WHERE id=?', [$o['sample_ok_by']]) : null;
-      out(['vials' => array_map('vialView', vialList($o['id'])), 'selfie' => !empty($o['ph_selfie']), 'phlebotomist' => $ph ? $ph['name'] : null,
+      out(['vials' => array_map('vialView', vialList($o['id'])), 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'phlebotomist' => $ph ? $ph['name'] : null,
            'verified_at' => $o['sample_ok'] === null ? null : (int)$o['sample_ok'], 'verified_by' => $vb ? $vb['name'] : null]);
     }
     if ($r[2] === 'vialimg' && $m === 'GET') {
       need($s, 'view'); $k = (string)($_GET['k'] ?? ''); $f = '';
       if ($k === 'selfie') $f = (string)$o['ph_selfie'];
+      elseif (($k === 'empty' || $k === 'filled') && (string)($_GET['v'] ?? '') === '') $f = (string)$o['ph_' . $k];
       else { $v = one('SELECT * FROM vials WHERE id=? AND order_id=?', [(string)($_GET['v'] ?? ''), $o['id']]); if ($v && ($k === 'empty' || $k === 'filled')) $f = (string)$v[$k . '_file']; }
       $p = $f !== '' ? vialDir() . '/' . basename($f) : ''; if ($p === '' || !is_file($p)) throw new HttpErr(404, 'No photo.');
       header('Content-Type: image/jpeg'); header('Cache-Control: private, max-age=3600'); header('Content-Length: ' . filesize($p)); readfile($p); exit;

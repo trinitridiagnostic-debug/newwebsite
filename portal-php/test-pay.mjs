@@ -24,9 +24,9 @@ const log = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split('\n'
 const JPG = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(4000, 7)]).toString('base64');
 let _bc = 0;
 async function vialsDone(code, token) {
-  const b = `/staff/phleb/orders/${code}`; let r = await call('POST', b + '/vials', { token, body: { type: 'EDTA (lavender top)' } }); const id = r.j.vials[r.j.vials.length - 1].id;
-  await call('POST', `${b}/vials/${id}/photo`, { token, body: { kind: 'empty', image: JPG } }); await call('POST', `${b}/vials/${id}`, { token, body: { barcode: 'TB' + Date.now().toString(36).toUpperCase() + (++_bc) } });
-  await call('POST', `${b}/vials/${id}/photo`, { token, body: { kind: 'filled', image: JPG } }); await call('POST', b + '/selfie', { token, body: { image: JPG } });
+  const b = `/staff/phleb/orders/${code}`; let r = await call('POST', b + '/vials', { token, body: { type: 'EDTA' } }); const id = r.j.vials[r.j.vials.length - 1].id;
+  await call('POST', `${b}/vials/photo`, { token, body: { kind: 'empty', image: JPG } }); await call('POST', `${b}/vials/${id}`, { token, body: { barcode: 'TB' + Date.now().toString(36).toUpperCase() + (++_bc) } });
+  await call('POST', `${b}/vials/photo`, { token, body: { kind: 'filled', image: JPG } }); await call('POST', b + '/selfie', { token, body: { image: JPG } });
 }
 async function call(method, p, { body, token, raw, headers } = {}) {
   const h = { Origin: ORIGIN, ...(headers || {}) }; if (token) h.Authorization = 'Bearer ' + token; let b = raw; if (body !== undefined) { b = JSON.stringify(body); h['Content-Type'] = 'application/json'; }

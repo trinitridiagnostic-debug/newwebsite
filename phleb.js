@@ -157,7 +157,7 @@
     } });
     c.appendChild(btn); c.appendChild(msg); c.appendChild(area); return c;
   }
-  /* ---- sample collection: empty vial photo + barcode + filled vial photo for each vial, then a selfie ---- */
+  /* ---- sample collection: one empty-vials photo, a 4-digit code + barcode scan for each vial, one filled-vials photo, then a selfie ---- */
   var PIC = {};   /* photos taken on this phone, kept in memory only to show thumbnails */
   function shot(facing, done) {
     var inp = el('input', { type: 'file', accept: 'image/*', capture: facing }); inp.style.display = 'none'; document.body.appendChild(inp);
@@ -172,60 +172,110 @@
     };
     inp.click();
   }
+  var VCOL = { 'serum': '#F4C20D', 'edta': '#7B3FA0', 'fluoride': '#9AA0A6', 'citrate': '#2FA8E0', 'heparin': '#2E9E5B', 'esr': '#222222', 'urine': '#FFFFFF', 'stool': '#8D6E63' };
+  var CAPTYPE = { 'yellow': 'Serum', 'yellow(special)': 'Serum', 'purple': 'EDTA', 'ash colour': 'Fluoride', 'sky blue': 'Citrate', 'green': 'Heparin', 'black': 'ESR', 'white': 'Urine' };
+  function vdot(type) { var c = VCOL[String(type).toLowerCase().split(' ')[0]] || '#BBBBBB'; return el('span', { class: 'vdot', style: 'background:' + c + (c === '#FFFFFF' ? ';border:1.5px solid #8a96a0' : '') }); }
+  function plannedTypes(o) {   /* the vials this visit needs, from the tests' cap colours */
+    var seen = {}, out = [], order = ['Serum', 'EDTA', 'Fluoride', 'Citrate', 'Heparin', 'ESR', 'Urine'];
+    (o.tests || []).forEach(function (t) { var c = window.TVIAL ? String(TVIAL.colour(t)).toLowerCase() : ''; if (CAPTYPE[c]) seen[CAPTYPE[c]] = 1; });
+    order.forEach(function (t) { if (seen[t]) out.push(t); }); return out.length ? out : ['Serum'];
+  }
+  function showPhoto(src) {
+    var ov = el('div', { class: 'imgov', onclick: function () { ov.remove(); } }, [el('img', { src: src, alt: 'Photo' }), el('div', { class: 'imgx', text: 'Tap to close' })]); document.body.appendChild(ov);
+  }
   function sampleCard(o, draw, act) {
-    var c = el('div', 'card'), base = '/staff/phleb/orders/' + encodeURIComponent(o.code), st = null;
-    function post(path, body, ok) { return api('POST', base + path, body).then(function (r) { st = r; render(); if (ok) toast(ok); }).catch(function (e) { toast(e.message); }); }
-    function render() {
-      c.textContent = ''; c.appendChild(el('div', 'nm', ['Sample collection']));
-      c.appendChild(el('div', 'meta', ['For every vial: photo of the empty vial, its barcode, then a photo of the filled vial. At the end, take your selfie.']));
-      st.vials.forEach(function (v) {
-        var vb = el('div', 'vial'), pic = PIC[v.id] || {};
-        vb.appendChild(el('div', 'row', [el('div', 'grow', [el('b', { text: 'Vial ' + v.seq }), el('div', 'meta', [v.type])]), v.empty && v.barcode && v.filled ? tick(22) : el('span')]));
-        var ty = el('select'); st.types.forEach(function (t) { var op = el('option', { value: t, text: t }); if (t === v.type) op.selected = true; ty.appendChild(op); }); ty.onchange = function () { post('/vials/' + v.id, { type: ty.value }); }; vb.appendChild(ty);
-        /* step 1 empty vial photo */
-        var s1 = el('div', 'step'); s1.appendChild(el('div', 'meta', ['1. Empty vial photo']));
-        if (pic.empty) { var im = el('img', { src: pic.empty, alt: 'Empty vial' }); im.className = 'thumb'; s1.appendChild(im); }
-        s1.appendChild(el('button', { type: 'button', class: 'btn', text: v.empty ? 'Retake empty vial photo' : 'Take empty vial photo', onclick: function () {
-          shot('environment', function (d, cv) { PIC[v.id] = PIC[v.id] || {}; PIC[v.id].empty = d;
-            api('POST', base + '/vials/' + v.id + '/photo', { kind: 'empty', image: d }).then(function (r) { st = r; render(); toast('Empty vial photo saved'); detect(cv, v); }).catch(function (e) { toast(e.message); }); }); } }));
-        vb.appendChild(s1);
-        /* step 2 barcode */
-        if (v.empty) {
-          var s2 = el('div', 'step'); s2.appendChild(el('div', 'meta', ['2. Barcode on the vial sticker']));
-          var bi = el('input', { type: 'text', placeholder: 'Type or scan the barcode', value: v.barcode || '', autocapitalize: 'characters', maxlength: 24, id: 'bc-' + v.id });
-          s2.appendChild(bi);
-          s2.appendChild(el('button', { type: 'button', class: 'btn pri', text: v.barcode ? 'Update barcode' : 'Check the Barcode', onclick: function () {
-            var val = bi.value.trim().toUpperCase(); if (!val) { toast('Enter the barcode first.'); return; }
-            if (confirm('Is the barcode ' + val + ' correct?')) post('/vials/' + v.id, { barcode: val }, 'Barcode saved'); } }));
-          vb.appendChild(s2);
-        }
-        /* step 3 filled vial photo */
-        if (v.empty && v.barcode) {
-          var s3 = el('div', 'step'); s3.appendChild(el('div', 'meta', ['3. Filled vial photo (the sticker must be readable)']));
-          if (pic.filled) { var im2 = el('img', { src: pic.filled, alt: 'Filled vial' }); im2.className = 'thumb'; s3.appendChild(im2); }
-          s3.appendChild(el('button', { type: 'button', class: 'btn', text: v.filled ? 'Retake filled vial photo' : 'Take filled vial photo', onclick: function () {
-            shot('environment', function (d) { PIC[v.id] = PIC[v.id] || {}; PIC[v.id].filled = d; post('/vials/' + v.id + '/photo', { kind: 'filled', image: d }, 'Filled vial photo saved'); }); } }));
-          vb.appendChild(s3);
-        }
-        vb.appendChild(el('button', { type: 'button', class: 'link', text: 'Remove this vial', onclick: function () { if (confirm('Remove vial ' + v.seq + '?')) post('/vials/' + v.id + '/delete', {}); } }));
-        c.appendChild(vb);
+    var c = el('div', 'card smp'), base = '/staff/phleb/orders/' + encodeURIComponent(o.code), st = null, editing = null, stream = null;
+    function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+    function post(path, body, ok) { return api('POST', base + path, body).then(function (r) { st = r; render(); if (ok) toast(ok); return r; }).catch(function (e) { toast(e.message); }); }
+    function photoSection(kind, title, hint) {
+      var sec = el('div', 'psec'), have = kind === 'empty' ? st.empty : st.filled, pic = PIC[kind];
+      sec.appendChild(el('div', 'ptitle', [title]));
+      function take() { shot('environment', function (d) { PIC[kind] = d; post('/vials/photo', { kind: kind, image: d }, (kind === 'empty' ? 'Empty' : 'Filled') + ' vial image uploaded successfully'); }); }
+      if (!have) { if (hint) sec.appendChild(el('div', 'meta', [hint])); sec.appendChild(el('button', { type: 'button', class: 'btn pri takebtn', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg> TAKE A PHOTO', onclick: take })); return sec; }
+      var row = el('div', 'prow'), th = el('div', 'pth');
+      if (pic) th.appendChild(el('img', { src: pic, alt: title })); else th.appendChild(el('div', 'pok', ['✓']));
+      th.appendChild(el('button', { type: 'button', class: 'px', 'aria-label': 'Retake', text: '×', onclick: function () { if (confirm('Retake this photo?')) take(); } }));
+      row.appendChild(th); if (pic) row.appendChild(el('button', { type: 'button', class: 'link', text: 'Preview', onclick: function () { showPhoto(pic); } })); else row.appendChild(el('span', 'meta', ['Saved']));
+      sec.appendChild(row); return sec;
+    }
+    function codeStep(v) {
+      var box = el('div', 'codebox'), msg = el('div', 'msg');
+      box.appendChild(el('div', 'ctitle', ['Enter 4 digit Code to Scan Barcode']));
+      box.appendChild(el('div', 'chint', ['Please enter first 2 letters of name and last 2 digits of barcode']));
+      var inp = el('input', { type: 'text', class: 'codeinp', placeholder: 'Enter Code', maxlength: 4, autocapitalize: 'characters', autocomplete: 'off', 'aria-label': 'Code' });
+      box.appendChild(el('div', 'crow', [el('span', 'cv', [vdot(v.type), ' ' + v.type.toUpperCase()]), inp])); box.appendChild(msg);
+      if (editing) box.appendChild(el('button', { type: 'button', class: 'link', text: 'Cancel', onclick: function () { editing = null; render(); } }));
+      inp.addEventListener('input', function () {
+        inp.value = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); msg.textContent = '';
+        if (inp.value.length < 4) return;
+        if (!/^[A-Z]{2}[0-9]{2}$/.test(inp.value)) { say(msg, 'The code is 2 letters and 2 digits, for example ' + st.prefix + '78.', 'err'); return; }
+        if (inp.value.slice(0, 2) !== st.prefix) { say(msg, 'The code must start with ' + st.prefix + ' (first 2 letters of the patient name).', 'err'); return; }
+        scan(box, v, inp.value);
       });
-      c.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%', text: '+ Add a vial', onclick: function () { post('/vials', { type: st.vials.length ? st.vials[st.vials.length - 1].type : '' }); } }));
-      var sf = el('div', 'step'); sf.appendChild(el('div', 'nm', ['Your selfie']));
-      sf.appendChild(el('div', 'meta', ['Take it while you remove your PPE, after the sample is collected.']));
-      if (PIC.selfie) { var im3 = el('img', { src: PIC.selfie, alt: 'Selfie' }); im3.className = 'thumb'; sf.appendChild(im3); }
-      sf.appendChild(el('button', { type: 'button', class: 'btn', text: st.selfie ? 'Retake selfie' : 'Capture selfie', onclick: function () { shot('user', function (d) { PIC.selfie = d; post('/selfie', { image: d }, 'Selfie saved'); }); } }));
-      c.appendChild(sf);
+      return box;
+    }
+    function scan(box, v, code) {
+      var last2 = code.slice(2); box.textContent = '';
+      var vid = el('video', { class: 'cam', playsinline: 'true', muted: 'true', autoplay: 'true' }), note = el('div', 'camnote', ['Place a barcode inside the viewfinder rectangle to scan it.']), msg = el('div', 'msg'), done = false;
+      var man = el('input', { type: 'text', placeholder: 'Or type the barcode', autocapitalize: 'characters', maxlength: 24, class: 'bcinp' });
+      function save(val) {
+        if (done) return; val = String(val).toUpperCase().replace(/[^A-Z0-9\-]/g, '');
+        if (val.slice(-2) !== last2) { say(msg, 'This barcode ends with ' + val.slice(-2) + ', not ' + last2 + '. Scan the correct vial.', 'err'); return; }
+        done = true; stopCam(); say(msg, 'Saving...', '');
+        api('POST', base + '/vials/' + v.id, { barcode: val, code: code }).then(function (r) { st = r; editing = null; render(); toast('Barcode saved'); }).catch(function (e) { done = false; toast(e.message); render(); });
+      }
+      var wrap = el('div', 'camwrap', [vid, el('div', 'frame'), note]); box.appendChild(wrap);
+      box.appendChild(el('div', 'bcrow', [man, el('button', { type: 'button', class: 'btn pri', text: 'Save', onclick: function () { if (man.value.trim().length < 4) { say(msg, 'Type the whole barcode.', 'err'); return; } save(man.value.trim()); } })])); box.appendChild(msg);
+      box.appendChild(el('button', { type: 'button', class: 'link', text: 'Cancel', onclick: function () { stopCam(); done = true; editing = null; render(); } }));
+      if (!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { wrap.hidden = true; say(msg, 'This phone cannot scan. Type the barcode below.', 'info'); return; }
+      var det; try { det = new window.BarcodeDetector(); } catch (e) { wrap.hidden = true; return; }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }).then(function (s) {
+        stream = s; vid.srcObject = s; vid.play().catch(function () { });
+        var seen = '', seenAt = 0;
+        (function loop() {
+          if (done || !stream || !document.body.contains(vid)) { stopCam(); return; }
+          det.detect(vid).then(function (r) {
+            if (r && r[0] && r[0].rawValue) { var val = String(r[0].rawValue), now = Date.now(); if (val !== seen || now - seenAt > 2500) { seen = val; seenAt = now; save(val); } }
+          }).catch(function () { }).then(function () { setTimeout(loop, 250); });
+        })();
+      }).catch(function () { wrap.hidden = true; say(msg, 'The camera could not open. Type the barcode below.', 'info'); });
+    }
+    function render() {
+      stopCam(); c.textContent = '';
+      c.appendChild(photoSection('empty', 'Upload EMPTY Vial Image', 'Take one photo showing all the empty vials together.'));
+      if (st.empty) {
+        var age = (o.age != null ? o.age : '') + (o.sex ? '/' + String(o.sex).toLowerCase() : '');
+        c.appendChild(el('div', 'pname', [o.name + (age ? ' (' + age + ')' : '')]));
+        var pend = editing ? st.vials.filter(function (v) { return v.id === editing; })[0] : st.vials.filter(function (v) { return !v.barcode; })[0];
+        if (pend) c.appendChild(codeStep(pend));
+        var n = st.vials.filter(function (v) { return v.barcode; }).length;
+        c.appendChild(el('div', 'scnt', ['Scanned Vials (' + n + '/' + st.vials.length + ')']));
+        var tb = el('div', 'vtab'); tb.appendChild(el('div', 'vhd', [el('span', { text: 'TEST TYPE' }), el('span', { text: 'BARCODE#' })]));
+        st.vials.forEach(function (v) {
+          var r = el('div', 'vr'); r.appendChild(el('span', 'vt', [vdot(v.type), ' ' + v.type.toUpperCase()]));
+          r.appendChild(el('span', 'vb', [v.barcode ? el('b', { text: v.barcode }) : '-', v.code ? el('small', { text: v.code }) : '']));
+          r.appendChild(v.barcode ? tick(22) : el('span'));
+          var ac = el('span', 'vact');
+          if (st.vials.length > 1) ac.appendChild(el('button', { type: 'button', class: 'ic', 'aria-label': 'Remove vial', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>', onclick: function () { if (confirm('Remove the ' + v.type + ' vial?')) { editing = null; post('/vials/' + v.id + '/delete', {}); } } }));
+          if (v.barcode) ac.appendChild(el('button', { type: 'button', class: 'ic', 'aria-label': 'Scan again', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>', onclick: function () { editing = v.id; render(); } }));
+          r.appendChild(ac); tb.appendChild(r);
+        }); c.appendChild(tb);
+        var sel = el('select', { class: 'addv', 'aria-label': 'Add a vial' }, [el('option', { value: '', text: '+ Add another vial...' })]); st.types.forEach(function (t) { sel.appendChild(el('option', { value: t, text: t })); });
+        sel.onchange = function () { if (sel.value) post('/vials', { type: sel.value }); }; c.appendChild(sel);
+      }
+      var allBc = st.empty && st.vials.length && st.vials.every(function (v) { return v.barcode; });
+      if (allBc) c.appendChild(photoSection('filled', 'Upload FILLED Vial Image', 'Take one photo showing all the filled vials together. The stickers must be readable.'));
+      if (allBc && st.filled) {
+        var sf = el('div', 'psec'); sf.appendChild(el('div', 'ptitle', ['Your selfie'])); sf.appendChild(el('div', 'meta', ['Take it while you remove your PPE, after the sample is collected.']));
+        if (PIC.selfie) sf.appendChild(el('img', { class: 'thumb', src: PIC.selfie, alt: 'Selfie' }));
+        sf.appendChild(el('button', { type: 'button', class: 'btn' + (st.selfie ? '' : ' pri'), text: st.selfie ? 'Retake selfie' : 'Capture selfie', onclick: function () { shot('user', function (d) { PIC.selfie = d; post('/selfie', { image: d }, 'Selfie saved'); }); } })); c.appendChild(sf);
+      }
       if (st.missing.length) c.appendChild(el('div', 'meta', ['Still needed: ' + st.missing.join('; ')]));
       var go = el('button', { type: 'button', class: 'btn go', style: 'width:100%', text: 'Sample collected', onclick: function () { var self = this; if (confirm('Confirm that the sample of ' + o.name + ' has been collected?')) act('collected', 'Marked as collected').call(self); } });
       go.disabled = !st.complete; c.appendChild(go);
     }
-    function detect(cv, v) {   /* try to read the barcode from the photo; the phlebotomist can always type it */
-      if (!('BarcodeDetector' in window)) return;
-      try { new window.BarcodeDetector().detect(cv).then(function (r) { if (r && r[0] && r[0].rawValue) { var i = document.getElementById('bc-' + v.id); if (i && !i.value) { i.value = String(r[0].rawValue).toUpperCase(); toast('Barcode read. Please check it.'); } } }).catch(function () {}); } catch (e) {}
-    }
     c.appendChild(el('div', 'empty', ['Loading...']));
-    api('GET', base + '/vials').then(function (r) { st = r; if (!st.vials.length) post('/vials', {}); else render(); }).catch(function (e) { c.textContent = ''; c.appendChild(el('div', 'empty', [e.message])); });
+    api('GET', base + '/vials').then(function (r) { st = r; if (!st.vials.length) api('POST', base + '/vials/plan', { types: plannedTypes(o) }).then(function (r2) { st = r2; render(); }).catch(function (e) { toast(e.message); st = r; render(); }); else render(); }).catch(function (e) { c.textContent = ''; c.appendChild(el('div', 'empty', [e.message])); });
     return c;
   }
   V.order = function (page, code) {

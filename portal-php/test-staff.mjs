@@ -12,9 +12,9 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
 const JPG = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(4000, 7)]).toString('base64');
 let _bc = 0;
 async function vialsDone(code, token) {
-  const b = `/staff/phleb/orders/${code}`; let r = await call('POST', b + '/vials', { token, body: { type: 'EDTA (lavender top)' } }); const id = r.j.vials[r.j.vials.length - 1].id;
-  await call('POST', `${b}/vials/${id}/photo`, { token, body: { kind: 'empty', image: JPG } }); await call('POST', `${b}/vials/${id}`, { token, body: { barcode: 'TB' + Date.now().toString(36).toUpperCase() + (++_bc) } });
-  await call('POST', `${b}/vials/${id}/photo`, { token, body: { kind: 'filled', image: JPG } }); await call('POST', b + '/selfie', { token, body: { image: JPG } });
+  const b = `/staff/phleb/orders/${code}`; let r = await call('POST', b + '/vials', { token, body: { type: 'EDTA' } }); const id = r.j.vials[r.j.vials.length - 1].id;
+  await call('POST', `${b}/vials/photo`, { token, body: { kind: 'empty', image: JPG } }); await call('POST', `${b}/vials/${id}`, { token, body: { barcode: 'TB' + Date.now().toString(36).toUpperCase() + (++_bc) } });
+  await call('POST', `${b}/vials/photo`, { token, body: { kind: 'filled', image: JPG } }); await call('POST', b + '/selfie', { token, body: { image: JPG } });
 }
 async function call(method, p, { body, token } = {}) {
   const h = { Origin: ORIGIN }; if (token) h.Authorization = 'Bearer ' + token; let b; if (body !== undefined) { b = JSON.stringify(body); h['Content-Type'] = 'application/json'; }
@@ -226,18 +226,23 @@ try {
   r = await call('POST', `/staff/phleb/orders/${hc}/verifypin`, { token: PH1, body: { pin: hpin } }); ok(r.s === 200 && r.j.verified && r.j.order.pin_ok === true, 'right PIN verifies');
   r = await call('POST', `/staff/phleb/orders/${hc}/collected`, { token: PH1 }); ok(r.s === 400 && /vial/i.test(r.j.error), 'cannot collect without vial photos');
   { const b = `/staff/phleb/orders/${hc}`; r = await call('POST', b + '/vials', { token: PH1, body: {} }); const v1 = r.j.vials[0].id;
-    ok((await call('POST', `${b}/vials/${v1}/photo`, { token: PH1, body: { kind: 'filled', image: JPG } })).s === 400, 'filled photo needs the empty photo and barcode first');
-    ok((await call('POST', `${b}/vials/${v1}/photo`, { token: PH1, body: { kind: 'empty', image: 'data:image/jpeg;base64,AAAA' } })).s === 400, 'tiny or invalid photo refused');
-    ok((await call('POST', `${b}/vials/${v1}/photo`, { token: PH1, body: { kind: 'empty', image: JPG } })).s === 200, 'empty photo saved');
+    ok((await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'filled', image: JPG } })).s === 400, 'filled photo needs the empty photo first');
+    ok((await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'empty', image: 'data:image/jpeg;base64,AAAA' } })).s === 400, 'tiny or invalid photo refused');
+    r = await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'empty', image: JPG } }); ok(r.s === 200 && r.j.empty === true && /^[A-Z]{2}$/.test(r.j.prefix), 'one empty photo saved for all vials');
     ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'ab' } })).s === 400, 'short barcode refused');
-    ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'tb-9001' } })).j.vials[0].barcode === 'TB-9001', 'barcode saved in capitals');
-    ok((await call('POST', `${b}/vials/${v1}/photo`, { token: PH1, body: { kind: 'filled', image: JPG } })).s === 200, 'filled photo saved');
+    const px = r.j.prefix;
+    ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'tb-9001', code: 'ZZ01' } })).s === 400, 'code must start with the first 2 letters of the name');
+    ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'tb-9001', code: px + '78' } })).s === 400, 'code digits must match the barcode end');
+    ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'tb-9001', code: px + '01' } })).j.vials[0].code === px + '01', 'barcode saved with the 4-digit code');
+    ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'tb-9002' } })).j.vials[0].barcode === 'TB-9002', 'barcode saved in capitals');
+    ok((await call('POST', `${b}/vials/plan`, { token: PH1, body: { types: ['Serum', 'EDTA'] } })).j.vials.length === 1, 'plan does nothing when vials already exist');
+    ok((await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'filled', image: JPG } })).s === 200, 'one filled photo saved');
     r = await call('POST', `/staff/phleb/orders/${hc}/collected`, { token: PH1 }); ok(r.s === 400 && /selfie/i.test(r.j.error), 'selfie still needed');
     ok((await call('GET', b + '/vials', { token: PH2 })).s === 404, 'other phlebotomist cannot see the vials');
     ok((await call('POST', b + '/selfie', { token: PH1, body: { image: JPG } })).j.complete === true, 'selfie completes the checklist'); }
   r = await call('POST', `/staff/phleb/orders/${hc}/collected`, { token: PH1 }); ok(r.j.order.ph_status === 'collected' && r.j.order.status === 'collected', 'collected moves the lab order to collected');
   { r = await call('GET', `/staff/orders/${hc}/vials`, { token: REC }); ok(r.s === 200 && r.j.vials.length === 1 && r.j.selfie && r.j.verified_at === null, 'lab sees the vial record');
-    const raw = await fetch(B + `/staff/orders/${hc}/vialimg?k=empty&v=${r.j.vials[0].id}`, { headers: { Authorization: 'Bearer ' + REC, Origin: ORIGIN } }); ok(raw.status === 200 && raw.headers.get('content-type') === 'image/jpeg', 'lab can open a vial photo');
+    const raw = await fetch(B + `/staff/orders/${hc}/vialimg?k=empty`, { headers: { Authorization: 'Bearer ' + REC, Origin: ORIGIN } }); ok(raw.status === 200 && raw.headers.get('content-type') === 'image/jpeg', 'lab can open a vial photo');
     ok((await call('POST', `/staff/orders/${hc}/verifysample`, { token: REC })).s === 403, 'reception cannot verify the sample');
     ok((await call('POST', `/staff/orders/${hc}/verifysample`, { token: TECH })).j.verified === true, 'technician verifies the sample');
     ok((await call('GET', `/staff/orders/${hc}/vials`, { token: REC })).j.verified_at > 0, 'verification recorded'); }
