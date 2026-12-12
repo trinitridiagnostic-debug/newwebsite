@@ -110,6 +110,7 @@
     ['patients', 'Patients', 'view', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21c1-4 4-6 8-6s7 2 8 6'],
     ['visits', 'Home visits', 'dispatch', 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
     ['phlebs', 'Phlebotomists', 'dispatch', 'M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5'],
+    ['screening', 'Phlebo screening', 'dispatch', 'M9 5h10M9 12h10M9 19h10M4 5l1 1 2-2M4 12l1 1 2-2M4 19l1 1 2-2'],
     ['attendance', 'Attendance', 'attendance', 'M5 4h14v16H5zM9 2v4M15 2v4M8 12l3 3 5-6'],
     ['drbk', 'Doctor bookings', 'b2b', 'M12 3v6M9 6h6M5 21v-4a4 4 0 014-4h6a4 4 0 014 4v4'],
     ['b2b', 'B2B prices', 'b2b', 'M3 12V4h8l10 10-8 8L3 12zM7.5 8.5h.01'],
@@ -122,7 +123,7 @@
     ['staff', 'Staff', 'staff', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z'],
     ['acct', 'My account', null, 'M12 8m-4 0a4 4 0 108 0 4 4 0 10-8 0M5 21c1-4 4-6 7-6s6 2 7 6']
   ];
-  var TITLES = { dash: 'Dashboard', new: 'New order', bookings: 'Website bookings', orders: 'Orders', visits: 'Home visits', phlebs: 'Phlebotomists', crm: 'CRM Leads', drbk: 'Doctor bookings', b2b: 'Doctor B2B prices', crmteam: 'CRM team', crmset: 'Lead integrations', attendance: 'Phlebotomist attendance', order: 'Order', patients: 'Patients', inbox: 'Inbox', reports: 'Reports', stock: 'Stock', templates: 'Result templates', staff: 'Staff', acct: 'My account' };
+  var TITLES = { dash: 'Dashboard', new: 'New order', bookings: 'Website bookings', orders: 'Orders', visits: 'Home visits', phlebs: 'Phlebotomists', screening: 'Phlebotomist screening test', crm: 'CRM Leads', drbk: 'Doctor bookings', b2b: 'Doctor B2B prices', crmteam: 'CRM team', crmset: 'Lead integrations', attendance: 'Phlebotomist attendance', order: 'Order', patients: 'Patients', inbox: 'Inbox', reports: 'Reports', stock: 'Stock', templates: 'Result templates', staff: 'Staff', acct: 'My account' };
   var ROLES = { admin: 'Super admin', reception: 'Reception', technician: 'Technician', phlebotomist: 'Phlebotomist', phleb_lead: 'Phlebo team lead', telecaller: 'Telecaller', marketing: 'Digital marketing', teamlead: 'Team leader', manager: 'Manager', doctor: 'Doctor partner' };
   LAB.roles = ROLES;
   function tok(v) { try { if (v === null) sessionStorage.removeItem('trin.lab.tok'); else if (v) sessionStorage.setItem('trin.lab.tok', v); else return sessionStorage.getItem('trin.lab.tok') || ''; } catch (e) { } return ''; }

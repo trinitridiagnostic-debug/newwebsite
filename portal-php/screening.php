@@ -51,3 +51,9 @@ function scrStaff($s) {
   out(['results' => array_map(function ($x) { return ['id' => (int)$x['id'], 'name' => $x['name'], 'mobile' => $x['mobile'], 'district' => (string)$x['district'], 'experience' => (string)$x['experience'], 'score' => (int)$x['score'], 'total' => (int)$x['total'], 'passed' => (int)$x['passed'] === 1, 'created' => (int)$x['created']]; },
     all('SELECT * FROM screening ORDER BY created DESC LIMIT 200')), 'pass' => SCR_PASS]);
 }
+function scrDetail($s, $id) {
+  need($s, 'assign'); $x = one('SELECT * FROM screening WHERE id=?', [(int)$id]); if (!$x) throw new HttpErr(404, 'Result not found.');
+  $ans = json_decode((string)$x['answers'], true) ?: []; $qs = [];
+  foreach (scrBank() as $i => $q) { $c = isset($ans[$i]) ? (int)$ans[$i] : -1; $qs[] = ['q' => $q[0], 'chosen' => $c >= 0 && isset($q[1][$c]) ? $q[1][$c] : '(not answered)', 'right' => $q[1][$q[2]], 'ok' => $c === $q[2]]; }
+  out(['name' => $x['name'], 'score' => (int)$x['score'], 'total' => (int)$x['total'], 'questions' => $qs]);
+}

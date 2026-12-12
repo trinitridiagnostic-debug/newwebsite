@@ -301,6 +301,7 @@ function staff($path, $m) {
   require_once __DIR__ . '/vials.php'; vialRoutes($path, $m, $s);
   require_once __DIR__ . '/pay.php'; require_once __DIR__ . '/dr.php'; drRoutes($path, $m, $s);
   require_once __DIR__ . '/crm.php'; crmRoutes($path, $m, $s);
+  if ($m === 'GET' && preg_match('#^/staff/screening/(\d+)$#', $path, $sr)) { require_once __DIR__ . '/screening.php'; scrDetail($s, $sr[1]); }
   if ($path === '/staff/screening' && $m === 'GET') { require_once __DIR__ . '/screening.php'; scrStaff($s); }
   require_once __DIR__ . '/phleb.php'; phlebRoutes($path, $m, $s);
   if ($path === '/staff/catalog' && $m === 'GET') { need($s, 'staff'); out(['catalog' => catalogRead()]); }
