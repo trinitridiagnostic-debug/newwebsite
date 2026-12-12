@@ -123,13 +123,14 @@
     ['acct', 'My account', null, 'M12 8m-4 0a4 4 0 108 0 4 4 0 10-8 0M5 21c1-4 4-6 7-6s6 2 7 6']
   ];
   var TITLES = { dash: 'Dashboard', new: 'New order', bookings: 'Website bookings', orders: 'Orders', visits: 'Home visits', phlebs: 'Phlebotomists', crm: 'CRM Leads', drbk: 'Doctor bookings', b2b: 'Doctor B2B prices', crmteam: 'CRM team', crmset: 'Lead integrations', attendance: 'Phlebotomist attendance', order: 'Order', patients: 'Patients', inbox: 'Inbox', reports: 'Reports', stock: 'Stock', templates: 'Result templates', staff: 'Staff', acct: 'My account' };
-  var ROLES = { admin: 'Super admin', reception: 'Reception', technician: 'Technician', phlebotomist: 'Phlebotomist', telecaller: 'Telecaller', marketing: 'Digital marketing', teamlead: 'Team leader', manager: 'Manager', doctor: 'Doctor partner' };
+  var ROLES = { admin: 'Super admin', reception: 'Reception', technician: 'Technician', phlebotomist: 'Phlebotomist', phleb_lead: 'Phlebo team lead', telecaller: 'Telecaller', marketing: 'Digital marketing', teamlead: 'Team leader', manager: 'Manager', doctor: 'Doctor partner' };
   LAB.roles = ROLES;
   function tok(v) { try { if (v === null) sessionStorage.removeItem('trin.lab.tok'); else if (v) sessionStorage.setItem('trin.lab.tok', v); else return sessionStorage.getItem('trin.lab.tok') || ''; } catch (e) { } return ''; }
   function logout(msg) { TOKEN = ''; ME = null; tok(null); clearInterval(pollT); $('#app').hidden = true; $('#auth').hidden = false; boot(msg); }
   var pollT = null;
   function showApp(staff, token) {
     if (staff.role === 'doctor') { try { localStorage.setItem('trin.dr.tok', token); } catch (e) { } tok(null); location.replace('doctor.html'); return; }
+    if (staff.role === 'phleb_lead') { try { localStorage.setItem('trin.tl.tok', token); } catch (e) { } tok(null); location.replace('teamlead.html'); return; }
     if (staff.role === 'phlebotomist') { try { localStorage.setItem('trin.ph.tok', token); } catch (e) { } tok(null); location.replace('phlebotomist.html'); return; }
     ME = staff; LAB.me = staff; TOKEN = token; tok(token); $('#auth').hidden = true; $('#app').hidden = false;
     $('#wn').textContent = ME.name; $('#wr').textContent = ROLES[ME.role] || ME.role;

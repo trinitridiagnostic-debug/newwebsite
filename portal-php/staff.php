@@ -11,6 +11,7 @@ const ROLE_CAN = [
   'teamlead'   => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_team', 'crm_staff'],
   'manager'    => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings'],
   'doctor'     => ['dr'],      /* referring-doctor partners: only the doctor app */
+  'phleb_lead' => ['assign', 'attendance', 'phleb_manage'],   /* phlebotomist team lead: manages the phlebotomists from the TL app only */
   'phlebotomist' => ['phleb'],   /* home-collection staff: only the phlebotomist app */
 ];
 
@@ -285,6 +286,7 @@ function staff($path, $m) {
   $s = staffAuthed();
   require_once __DIR__ . '/pdf.php';
   if ($s['role'] === 'phlebotomist' && strpos($path, '/staff/phleb/') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
+  if ($s['role'] === 'phleb_lead' && !preg_match('#^/staff/(me|password|phlebotomists|phlebs|visits|leaves|sos|attendance)(/|$)#', $path) && !preg_match('#^/staff/orders/[^/]+/assign$#', $path)) throw new HttpErr(403, 'Your role does not allow this.');
   if ($s['role'] === 'doctor' && strpos($path, '/staff/dr/') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
   if (in_array($s['role'], ['telecaller', 'marketing', 'teamlead', 'manager'], true) && strpos($path, '/staff/crm') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
   if ($path === '/staff/me' && $m === 'GET') out(['staff' => staffPublic($s)]);

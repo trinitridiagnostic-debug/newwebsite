@@ -1,0 +1,19 @@
+/* Team lead app extras (on top of phleb.css / phleb-ui.css) */
+.tsum{display:flex;gap:8px;margin:2px 0 12px;flex-wrap:wrap}
+.ts{flex:1;min-width:90px;text-align:center;padding:8px 6px;border-radius:12px;background:#fff;border:1px solid var(--line);font-size:.8rem;color:var(--mut)}
+.ts b{display:block;font-size:1.3rem}.ts.on b{color:var(--ok)}.ts.warn b{color:var(--warn)}.ts.leave b{color:var(--blue)}
+.prow2{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;margin-bottom:10px;transition:transform .15s}
+.prow2:active{transform:scale(.98)}
+.pmain{flex:1;min-width:0;display:flex;flex-direction:column}.pmain small{color:var(--mut)}
+.pav{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#4a6cb8,#2f4f93);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.pav.big{width:52px;height:52px;font-size:1.1rem}
+.ps{font-size:.72rem;font-weight:700;padding:4px 9px;border-radius:99px;background:#eef0f5;color:var(--mut);white-space:nowrap}
+.ps.on{background:#e3f5ea;color:var(--ok)}.ps.warn{background:#fdeedd;color:var(--warn)}.ps.leave{background:#e6ecf8;color:var(--blue)}.ps.off{background:#f3e3e1;color:var(--bad)}
+.vtabs{display:flex;gap:6px;margin-bottom:12px}.vtabs button{flex:1;padding:10px 4px;border:1px solid var(--line);background:#fff;border-radius:10px;font:inherit;font-size:.85rem;cursor:pointer}
+.vtabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.days{display:flex;gap:6px;flex-wrap:wrap}.dchip{padding:6px 9px;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:.8rem;text-align:center}
+.dchip small{display:block;color:var(--mut)}.dchip.on{border-color:var(--ok)}.dchip.off{border-color:var(--bad)}
+.sosc{border-left:4px solid var(--bad)}
+.brow.cur{outline:2px solid var(--blue)}.bst.ok{color:var(--ok)}
+.card .row{display:flex;align-items:center;gap:12px;margin-bottom:6px}.card .row .id{color:var(--mut);font-size:.85rem}
+.call{display:inline-flex;width:42px;height:42px;border-radius:50%;background:#e3f5ea;color:var(--ok);align-items:center;justify-content:center}

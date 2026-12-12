@@ -8,6 +8,7 @@ function phFasting($tests) {
   foreach ($tests as $t) if (preg_match('/fasting|glucose|sugar|fbs|lipid|cholesterol|triglycer|insulin|gtt|homa/i', $t['name'])) return true;
   return false;
 }
+function phManage($s) { if (!staff_can($s, 'staff') && !staff_can($s, 'phleb_manage')) throw new HttpErr(403, 'Your role does not allow this.'); }
 function phView($o) {
   $tests = json_decode($o['tests'], true) ?: [];
   return ['code' => $o['code'], 'name' => $o['name'], 'mobile' => $o['mobile'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'sex' => $o['sex'],
@@ -188,7 +189,7 @@ function phlebRoutes($path, $m, $s) {
       return [$mob, $d, $t];
     };
     if (preg_match('#^/staff/phlebotomists/([^/]+)/offer(?:/(send))?$#', $path, $r)) {
-      need($s, 'staff'); $ph = one("SELECT * FROM staff WHERE id=? AND role='phlebotomist'", [rawurldecode($r[1])]); if (!$ph) throw new HttpErr(404, 'Phlebotomist not found.');
+      phManage($s); $ph = one("SELECT * FROM staff WHERE id=? AND role='phlebotomist'", [rawurldecode($r[1])]); if (!$ph) throw new HttpErr(404, 'Phlebotomist not found.');
       if ($m === 'GET' && ($r[2] ?? '') === '') offerSend($ph['id']);
       if ($m === 'POST' && ($r[2] ?? '') === 'send') { $e = sendOfferWhatsApp($ph); out(['ok' => $e === '', 'sent' => $e === '', 'error' => $e]); }
     }
@@ -198,7 +199,7 @@ function phlebRoutes($path, $m, $s) {
       out(array_merge(phSchedule($x['id']), ['name' => $x['name']]));
     }
     if ($path === '/staff/phlebotomists' && $m === 'POST') {
-      need($s, 'staff'); $b = body(); $user = cleanUser(field($b, 'username')); $name = clean(field($b, 'name'), 60); $pw = (string)field($b, 'password'); list($mob, $d, $t) = $loc($b);
+      phManage($s); $b = body(); $user = cleanUser(field($b, 'username')); $name = clean(field($b, 'name'), 60); $pw = (string)field($b, 'password'); list($mob, $d, $t) = $loc($b);
       $pc = $pin6($b, true); if (mb_strlen($name) < 2) throw bad('Enter the name.'); validPassword($pw);
       if (one('SELECT 1 AS x FROM staff WHERE username=?', [$user])) throw bad('That username is taken.');
       $id = rnd(9); q("INSERT INTO staff (id, username, name, role, title, hash, active, created, mobile, district, taluka) VALUES (?,?,?,?,?,?,1,?,?,?,?)", [$id, $user, $name, 'phlebotomist', 'Phlebotomist', password_hash($pw, PASSWORD_DEFAULT), nowms(), $mob, $d, $t]); q('UPDATE staff SET pincode=?, joined=? WHERE id=?', [$pc, $joined($b, null), $id]);
@@ -206,7 +207,7 @@ function phlebRoutes($path, $m, $s) {
       out(['phlebotomist' => $pv($row), 'offer_sent' => $oe === '', 'offer_error' => $oe], 201);
     }
     if ($m === 'POST' && preg_match('#^/staff/phlebotomists/([^/]+?)(?:/(delete))?$#', $path, $r)) {
-      need($s, 'staff'); $x = one("SELECT * FROM staff WHERE id=? AND role='phlebotomist'", [rawurldecode($r[1])]); if (!$x) throw new HttpErr(404, 'Phlebotomist not found.');
+      phManage($s); if (($r[2] ?? '') === 'delete') need($s, 'staff'); $x = one("SELECT * FROM staff WHERE id=? AND role='phlebotomist'", [rawurldecode($r[1])]); if (!$x) throw new HttpErr(404, 'Phlebotomist not found.');
       if (($r[2] ?? '') === 'delete') {
         q("UPDATE orders SET ph_id=NULL, ph_status=NULL, ph_at=?, ph_pin_ok=0 WHERE ph_id=? AND (ph_status IS NULL OR ph_status<>'collected')", [nowms(), $x['id']]);   // unfinished visits go back to the pool
         q('DELETE FROM leaves WHERE staff_id=?', [$x['id']]); q('DELETE FROM staff WHERE id=?', [$x['id']]); out(['ok' => true]);

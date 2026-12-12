@@ -335,6 +335,18 @@ try {
   await call('POST', `/staff/sos/${r.j.sos[0].id}/ack`, { token: REC }); ok((await call('GET', '/staff/dashboard?since=0', { token: REC })).j.visits.sos === 0, 'acknowledged SOS clears');
   r = await call('GET', '/staff/visits?state=done', { token: REC }); ok(r.j.visits.some((v) => v.code === hc && v.ph_name === 'Suresh P'), 'lab visit list (done) shows who collected');
   r = await call('GET', '/staff/visits?state=open', { token: REC }); ok(r.j.visits.some((v) => v.code === hc2 && !v.ph_name), 'lab visit list (open) shows the unassigned visit');
+  // ---- phlebo team lead
+  ok((await mk('tl1', 'phleb_lead', 'Anita Lead')).s === 201, 'create a phlebo team lead');
+  const TLD = await login('tl1'); ok(TLD, 'team lead logs in');
+  ok((await call('GET', '/staff/phlebotomists', { token: TLD })).j.phlebotomists.length >= 2, 'TL lists phlebotomists');
+  ok((await call('GET', '/staff/visits?state=open', { token: TLD })).s === 200 && (await call('GET', '/staff/attendance', { token: TLD })).s === 200 && (await call('GET', '/staff/leaves', { token: TLD })).s === 200 && (await call('GET', '/staff/sos', { token: TLD })).s === 200, 'TL sees visits, attendance, leave, SOS');
+  r = await call('POST', '/staff/phlebotomists', { token: TLD, body: { name: 'New Phlebo', username: 'ph9', password: 'Phlebo#2026', mobile: '9876543210', pincodes: ['582101'] } }); ok(r.s === 201, 'TL adds a phlebotomist');
+  const nid = r.j.phlebotomist.id;
+  ok((await call('POST', '/staff/phlebotomists/' + nid, { token: TLD, body: { name: 'New Phlebo 2', username: 'ph9', mobile: '9876543210', pincodes: ['582102'] } })).j.phlebotomist.name === 'New Phlebo 2', 'TL edits a phlebotomist');
+  ok((await call('POST', `/staff/orders/${hc2}/assign`, { token: TLD, body: { phleb: p2 } })).s === 200, 'TL assigns a visit');
+  ok((await call('POST', `/staff/phlebotomists/${nid}/delete`, { token: TLD })).s === 403, 'TL cannot delete a phlebotomist');
+  ok((await call('GET', '/staff/orders', { token: TLD })).s === 403 && (await call('GET', '/staff/users', { token: TLD })).s === 403, 'TL cannot see lab orders or staff');
+  ok((await call('GET', '/staff/me', { token: TLD })).j.staff.role === 'phleb_lead', 'TL role');
   // deactivate
   const rec = (await call('GET', '/staff/users', { token: A })).j.users.find((u) => u.username === 'rec1');
   await call('POST', '/staff/users/' + rec.id, { token: A, body: { active: false } }); ok((await call('GET', '/staff/orders', { token: REC })).s === 401, 'deactivated staff is locked out at once');
