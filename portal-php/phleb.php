@@ -13,7 +13,7 @@ function phView($o) {
   return ['code' => $o['code'], 'name' => $o['name'], 'mobile' => $o['mobile'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'sex' => $o['sex'],
     'addr' => (string)($o['addr'] ?? ''), 'slot_at' => $o['slot_at'] === null ? null : (int)$o['slot_at'], 'slot_mins' => (int)($o['slot_mins'] ?: 20),
     'tests' => array_column($tests, 'name'), 'fasting' => phFasting($tests), 'due' => max(0, (int)$o['amount'] - (int)$o['paid']), 'amount' => (int)$o['amount'], 'paid' => (int)$o['paid'], 'pay_mode' => $o['pay_mode'], 'notes' => (string)$o['notes'],
-    'ph_id' => $o['ph_id'], 'pin_ok' => (int)($o['ph_pin_ok'] ?? 0) === 1, 'sample_ok' => ($o['sample_ok'] ?? null) === null ? null : (int)$o['sample_ok'], 'ph_status' => $o['ph_status'], 'ph_at' => $o['ph_at'] === null ? null : (int)$o['ph_at'], 'status' => $o['status'], 'created' => (int)$o['created']];
+    'parent' => (string)($o['parent_code'] ?? ''), 'bene' => array_map(function ($c) { return ['code' => $c['code'], 'name' => $c['name'], 'age' => $c['age'] === null ? null : (int)$c['age'], 'sex' => $c['sex'], 'ph_status' => $c['ph_status'], 'amount' => (int)$c['amount'], 'due' => max(0, (int)$c['amount'] - (int)$c['paid'])]; }, empty($o['parent_code']) ? all('SELECT * FROM orders WHERE parent_code=? ORDER BY created', [$o['code']]) : []), 'ph_id' => $o['ph_id'], 'pin_ok' => (int)($o['ph_pin_ok'] ?? 0) === 1, 'sample_ok' => ($o['sample_ok'] ?? null) === null ? null : (int)$o['sample_ok'], 'ph_status' => $o['ph_status'], 'ph_at' => $o['ph_at'] === null ? null : (int)$o['ph_at'], 'status' => $o['status'], 'created' => (int)$o['created']];
 }
 /* address + visit time on an order (called after create/update when the form sent them) */
 function setVisit($id, $b) {
@@ -27,7 +27,7 @@ function setVisit($id, $b) {
   if (!$sets) return; $args[] = $id; q('UPDATE orders SET ' . implode(', ', $sets) . ' WHERE id=?', $args);
 }
 function phOnLeave($sid, $day) { return (bool)one('SELECT 1 AS x FROM leaves WHERE staff_id=? AND from_d<=? AND to_d>=?', [$sid, $day, $day]); }
-require_once __DIR__ . '/offer.php';
+require_once __DIR__ . '/offer.php'; require_once __DIR__ . '/bene.php';
 function phToday() { return (new DateTime('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d'); }
 function phDay($v) { $v = (string)$v; $d = DateTime::createFromFormat('Y-m-d', $v); if (!$d || $d->format('Y-m-d') !== $v) throw bad('Choose a valid date.'); return $v; }
 
@@ -64,17 +64,22 @@ function phlebRoutes($path, $m, $s) {
     if ($path === '/staff/phleb/offer' && $m === 'GET') { offerSend($me); }
     if ($path === '/staff/phleb/home' && $m === 'GET') {
       $c = function ($sql, $a = []) { $r = one($sql, $a); return (int)$r['n']; };
-      out(['name' => $s['name'], 'orders' => $c("SELECT COUNT(*) AS n FROM orders WHERE kind='home' AND ph_id=? AND ph_status IN ('assigned','accepted','started')", [$me]),
-        'served' => $c("SELECT COUNT(*) AS n FROM orders WHERE kind='home' AND ph_id=? AND ph_status='collected'", [$me]),
-        'pool' => $c("SELECT COUNT(*) AS n FROM orders WHERE kind='home' AND status='booked' AND (ph_id IS NULL OR ph_id='')"),
+      out(['name' => $s['name'], 'orders' => $c("SELECT COUNT(*) AS n FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_id=? AND ph_status IN ('assigned','accepted','started')", [$me]),
+        'served' => $c("SELECT COUNT(*) AS n FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_id=? AND ph_status='collected'", [$me]),
+        'pool' => $c("SELECT COUNT(*) AS n FROM orders WHERE kind='home' AND parent_code IS NULL AND status='booked' AND (ph_id IS NULL OR ph_id='')"),
         'on_leave' => phOnLeave($me, phToday()), 'attendance' => (bool)one('SELECT 1 AS x FROM attendance WHERE staff_id=? AND day=?', [$me, phToday()]), 'sched_unset' => count(array_filter(phSchedule($me)['days'], function ($d) { return $d['state'] === 'unset'; }))]);
     }
     if ($path === '/staff/phleb/orders' && $m === 'GET') {
       $scope = isset($_GET['scope']) ? $_GET['scope'] : 'mine';
-      if ($scope === 'pool') $rows = all("SELECT * FROM orders WHERE kind='home' AND status='booked' AND (ph_id IS NULL OR ph_id='') ORDER BY COALESCE(slot_at, created) ASC LIMIT 100");
-      elseif ($scope === 'served') $rows = all("SELECT * FROM orders WHERE kind='home' AND ph_id=? AND ph_status='collected' ORDER BY ph_at DESC LIMIT 100", [$me]);
-      else $rows = all("SELECT * FROM orders WHERE kind='home' AND ph_id=? AND ph_status IN ('assigned','accepted','started') ORDER BY COALESCE(slot_at, created) ASC LIMIT 100", [$me]);
+      if ($scope === 'pool') $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND status='booked' AND (ph_id IS NULL OR ph_id='') ORDER BY COALESCE(slot_at, created) ASC LIMIT 100");
+      elseif ($scope === 'served') $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_id=? AND ph_status='collected' ORDER BY ph_at DESC LIMIT 100", [$me]);
+      else $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_id=? AND ph_status IN ('assigned','accepted','started') ORDER BY COALESCE(slot_at, created) ASC LIMIT 100", [$me]);
       out(['orders' => array_map('phView', $rows)]);
+    }
+    if ($m === 'POST' && preg_match('#^/staff/phleb/orders/([^/]+)/beneficiary$#', $path, $r)) {
+      $o = one("SELECT * FROM orders WHERE code=? AND kind='home'", [rawurldecode($r[1])]);
+      if (!$o || $o['ph_id'] !== $me) throw new HttpErr(404, 'Visit not found.');
+      $c = beneAdd($o, $me, body()); out(['order' => phView($c), 'parent' => phView(sFresh($o['id']))], 201);
     }
     if ($m === 'POST' && preg_match('#^/staff/phleb/orders/([^/]+)/verifypin$#', $path, $r)) {
       $o = one("SELECT * FROM orders WHERE code=? AND kind='home'", [rawurldecode($r[1])]);
@@ -107,6 +112,7 @@ function phlebRoutes($path, $m, $s) {
           if ($o['slot_at'] !== null && (int)$o['slot_at'] - $now > 3 * 3600000) throw bad('You can start this visit only within 3 hours of the visit time.');
           q("UPDATE orders SET ph_status='started', ph_at=? WHERE id=?", [$now, $o['id']]);
         }
+        if ($act === 'release' && one('SELECT 1 AS x FROM orders WHERE parent_code=?', [$o['code']])) throw bad('This visit has beneficiaries. Finish it instead of releasing it.');
         if ($act === 'release') q("UPDATE orders SET ph_id=NULL, ph_status=NULL, ph_at=?, ph_pin_ok=0 WHERE id=?", [$now, $o['id']]);
         if ($act === 'collected') {
           if ((int)$o['ph_pin_ok'] !== 1) throw bad('Verify the patient\'s PIN before collecting the sample.');

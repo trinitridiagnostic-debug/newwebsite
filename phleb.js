@@ -300,14 +300,66 @@
     api('GET', base + '/vials').then(function (r) { st = r; if (st.filled && st.empty && st.vials.length && st.vials.every(function (v) { return v.barcode; })) stage = 'checkout'; if (!st.vials.length) api('POST', base + '/vials/plan', { types: plannedTypes(o) }).then(function (r2) { st = r2; render(); }).catch(function (e) { toast(e.message); st = r; render(); }); else render(); }).catch(function (e) { c.textContent = ''; c.appendChild(el('div', 'empty', [e.message])); });
     return c;
   }
+  /* ---- extra beneficiaries (family members) added at the door; each one repeats the same sample process ---- */
+  var CATL = null;
+  function loadCatalog(cb) {
+    if (CATL) return cb(CATL);
+    function js(src, ok) { var x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = function () { toast('Could not load the test list. Check the internet and try again.'); }; document.head.appendChild(x); }
+    function build() {
+      var C = window.CATALOG || {}, hid = {}, ed = C.editedTests || {}; (C.hiddenTests || []).forEach(function (h) { hid[h] = 1; });
+      var tests = (window.RAW || []).filter(function (r) { return !hid[r[0] + ':' + r[1]]; }).map(function (r) { var e = ed[r[0] + ':' + r[1]]; return { key: r[0] + ':' + r[1], name: (e && e.n) || r[2], price: e && e.m > 0 ? e.m : r[3] }; })
+        .concat((C.extraTests || []).map(function (t) { return { key: 'T:' + t.k, name: t.n, price: t.m }; }));
+      CATL = (C.packages || []).map(function (p) { return { key: 'K:' + p.id, name: p.name, price: p.price, pkg: true }; }).concat(tests); cb(CATL);
+    }
+    js('data.js', function () { js('catalog.js', build); });
+  }
+  function beneCard(o) {
+    var c = el('div', 'card bene'); c.appendChild(el('div', 'nm', ['Beneficiaries']));
+    c.appendChild(el('div', 'meta', ['Family member or reference with you? Add them here and collect their sample the same way.']));
+    (o.bene || []).forEach(function (b) {
+      var done = b.ph_status === 'collected', row = el('button', { type: 'button', class: 'brow', onclick: function () { location.hash = '#order/' + encodeURIComponent(b.code); } }, [
+        el('span', 'bav', [b.name.charAt(0).toUpperCase()]), el('span', 'bnm', [el('b', { text: b.name }), el('small', { text: (b.age != null ? b.age + ' yrs' : '') + (b.sex ? ' - ' + b.sex : '') + ' - ' + b.code })]),
+        el('span', 'bst' + (done ? ' ok' : ''), [done ? 'Collected' : 'Open ›'])]); c.appendChild(row);
+    });
+    c.appendChild(el('button', { type: 'button', class: 'btn pri', style: 'width:100%;margin-top:10px', text: '+ Add Beneficiary', onclick: function () { addBeneficiary(o); } })); return c;
+  }
+  function addBeneficiary(o) {
+    loadCatalog(function (cat) {
+      var chosen = [], bg = el('div', 'modalbg'), m = el('div', 'modal bmodal'), msg = el('p', 'msg');
+      var nm = el('input', { type: 'text', placeholder: 'Full name', maxlength: 60, autocomplete: 'off' }), age = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Age', maxlength: 3, style: 'width:90px' });
+      var sex = el('select', null, [el('option', { value: '', text: 'Sex' }), el('option', { value: 'M', text: 'Male' }), el('option', { value: 'F', text: 'Female' })]);
+      var q = el('input', { type: 'search', placeholder: 'Search tests or packages', autocomplete: 'off' }), res = el('div', 'bres'), sel = el('div', 'bsel'), tot = el('div', 'btot');
+      age.addEventListener('input', function () { age.value = age.value.replace(/\D/g, ''); });
+      function drawSel() {
+        sel.textContent = ''; chosen.forEach(function (t, i) { sel.appendChild(el('span', 'chip', [window.TVIAL && TVIAL.node ? TVIAL.node(t.name, 18) : '', t.name + ' - ₹' + t.price, el('button', { type: 'button', 'aria-label': 'Remove', text: '×', onclick: function () { chosen.splice(i, 1); drawSel(); search(); } })])); });
+        tot.textContent = chosen.length ? 'Total: ₹' + chosen.reduce(function (a, t) { return a + t.price; }, 0) : '';
+      }
+      function search() {
+        res.textContent = ''; var terms = q.value.toLowerCase().split(/\s+/).filter(Boolean); if (!terms.length) return; var n = 0;
+        for (var i = 0; i < cat.length && n < 25; i++) { var t = cat[i], hay = (t.name + ' ' + t.key).toLowerCase(); if (terms.every(function (w) { return hay.indexOf(w) >= 0; }) && !chosen.some(function (x) { return x.key === t.key; })) {
+          n++; (function (t) { res.appendChild(el('button', { type: 'button', class: 'bopt', onclick: function () { chosen.push(t); q.value = ''; drawSel(); search(); } }, [el('span', { text: t.name }), el('b', { text: '₹' + t.price })])); })(t); } }
+        if (!n) res.appendChild(el('div', 'meta', ['No matching test.']));
+      }
+      q.addEventListener('input', search);
+      function close() { bg.remove(); }
+      var save = el('button', { type: 'button', class: 'btn pri', text: 'Add & start collection', onclick: function () {
+        if (nm.value.trim().length < 2) { say(msg, 'Enter the name.', 'err'); return; } if (!age.value) { say(msg, 'Enter the age.', 'err'); return; } if (!sex.value) { say(msg, 'Choose male or female.', 'err'); return; } if (!chosen.length) { say(msg, 'Add at least one test.', 'err'); return; }
+        save.disabled = true; say(msg, 'Adding...', '');
+        api('POST', '/staff/phleb/orders/' + encodeURIComponent(o.code) + '/beneficiary', { name: nm.value.trim(), age: parseInt(age.value, 10), sex: sex.value, tests: chosen.map(function (t) { return t.key; }) })
+          .then(function (r) { close(); toast('Beneficiary added'); location.hash = '#order/' + encodeURIComponent(r.order.code); }).catch(function (e) { save.disabled = false; say(msg, e.message, 'err'); });
+      } });
+      m.appendChild(el('h3', { text: 'Add Beneficiary' })); m.appendChild(nm); m.appendChild(el('div', 'bar2', [age, sex])); m.appendChild(q); m.appendChild(res); m.appendChild(sel); m.appendChild(tot); m.appendChild(msg);
+      m.appendChild(el('div', 'btns', [el('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: close }), save])); bg.appendChild(m); bg.addEventListener('click', function (e) { if (e.target === bg) close(); }); document.body.appendChild(bg); nm.focus();
+    });
+  }
   V.order = function (page, code) {
     header('Visit Order', '#orders'); var box = el('div'); page.appendChild(box);
-    function act(a, label) { return function () { var btn = this; btn.disabled = true; api('POST', '/staff/phleb/orders/' + encodeURIComponent(code) + '/' + a).then(function (r) { toast(label); if (a === 'release') location.hash = '#orders'; else draw(r.order); }).catch(function (e) { btn.disabled = false; toast(e.message); }); }; }
+    function act(a, label) { return function () { var btn = this; btn.disabled = true; api('POST', '/staff/phleb/orders/' + encodeURIComponent(code) + '/' + a).then(function (r) { toast(label); if (a === 'release') location.hash = r.order.parent ? '#order/' + encodeURIComponent(r.order.parent) : '#orders'; else if (a === 'collected' && r.order.parent) location.hash = '#order/' + encodeURIComponent(r.order.parent); else draw(r.order); }).catch(function (e) { btn.disabled = false; toast(e.message); }); }; }
     function draw(o) {
-      box.textContent = '';
+      box.textContent = ''; if (o.parent) header('Beneficiary', '#order/' + encodeURIComponent(o.parent));
       var dt = el('div', 'card dt'), tests = el('ul', 'tests'); o.tests.forEach(function (t) { tests.appendChild(el('li', null, [window.TVIAL && TVIAL.node(t, 46), ' ' + t])); }); tests.hidden = false;
       var fast = el('div', 'meta', [o.fasting ? 'Fasting of 10 to 12 hours is needed for these tests. Please confirm with the patient.' : 'No fasting is needed.']); fast.hidden = true;
-      dt.appendChild(el('div', 'row', [el('div', 'grow', [el('div', 'nm', [o.name]), el('div', 'id', [o.code]), el('div', 'meta', [when(o)]), el('div', 'meta', ['1 Beneficiary' + (o.age != null ? ' - ' + o.age + ' yrs' : '') + (o.sex ? ' - ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex] || '') : '')])]),
+      dt.appendChild(el('div', 'row', [el('div', 'grow', [el('div', 'nm', [o.name]), el('div', 'id', [o.code]), el('div', 'meta', [when(o)]), el('div', 'meta', [(o.bene && o.bene.length ? (o.bene.length + 1) + ' Beneficiaries - this one' : o.parent ? 'Beneficiary of ' + o.parent : '1 Beneficiary') + (o.age != null ? ' - ' + o.age + ' yrs' : '') + (o.sex ? ' - ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex] || '') : '')])]),
         el('a', { class: 'call', href: 'tel:+91' + o.mobile, 'aria-label': 'Call patient' }, [el('span', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON.call + '</svg>' })])]));
       dt.appendChild(el('button', { type: 'button', class: 'link', text: 'Tests (' + o.tests.length + ') - tap to hide', onclick: function () { tests.hidden = !tests.hidden; } })); dt.appendChild(tests);
       dt.appendChild(el('button', { type: 'button', class: 'link', text: o.fasting ? 'Check Fasting' : 'Fasting info', onclick: function () { fast.hidden = !fast.hidden; } })); dt.appendChild(fast);
@@ -327,9 +379,10 @@
       }
       dt.appendChild(b); box.appendChild(dt);
       if (o.ph_status === 'started' && !o.pin_ok) box.appendChild(pinCard(o, draw)); else if (o.ph_status === 'started' || (o.ph_status === 'collected' && o.pin_ok)) dt.insertBefore(el('div', 'pinok', [tick(22), 'Patient PIN verified']), b);
+      if (o.ph_status === 'started' && o.pin_ok && !o.parent) box.appendChild(beneCard(o));
       if (o.ph_status === 'started' && o.pin_ok) box.appendChild(sampleCard(o, draw, act));
       if (o.ph_status === 'collected') box.appendChild(payCard(o));
-      if (o.ph_status !== 'collected') box.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%', text: 'Order release', onclick: function () { var self = this; if (confirm('Release this visit back to the pool? Another phlebotomist can pick it.')) act('release', 'Released').call(self); } }));
+      if (o.ph_status !== 'collected' && !o.parent && !(o.bene && o.bene.length)) box.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%', text: 'Order release', onclick: function () { var self = this; if (confirm('Release this visit back to the pool? Another phlebotomist can pick it.')) act('release', 'Released').call(self); } }));
     }
     box.appendChild(el('div', 'empty', ['Loading...']));
     api('GET', '/staff/phleb/orders/' + encodeURIComponent(code)).then(function (d) { draw(d.order); }).catch(function (e) { box.textContent = ''; box.appendChild(el('div', 'empty', [e.message])); });

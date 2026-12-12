@@ -241,6 +241,22 @@ try {
     ok((await call('GET', b + '/vials', { token: PH2 })).s === 404, 'other phlebotomist cannot see the vials');
     ok((await call('POST', b + '/selfie', { token: PH1, body: { image: JPG } })).j.complete === true, 'selfie completes the checklist'); }
   r = await call('POST', `/staff/phleb/orders/${hc}/collected`, { token: PH1 }); ok(r.j.order.ph_status === 'collected' && r.j.order.status === 'collected', 'collected moves the lab order to collected');
+  { /* beneficiaries: family members added at the door */
+    const hb = await call('POST', '/staff/orders', { token: REC, body: { name: 'Family Head', mobile: '9822222222', kind: 'home', address: 'Betageri', slot: Date.now() + 3600000, tests: [{ name: 'CBC', price: 300 }] } });
+    const pc = hb.j.order.code; await call('POST', `/staff/orders/${pc}/assign`, { token: A, body: { phleb: (await call('GET', '/staff/phlebotomists', { token: A })).j.phlebotomists.find((x) => x.username === 'ph1').id } });
+    await call('POST', `/staff/phleb/orders/${pc}/accept`, { token: PH1 }); await call('POST', `/staff/phleb/orders/${pc}/start`, { token: PH1 });
+    ok((await call('POST', `/staff/phleb/orders/${pc}/beneficiary`, { token: PH1, body: { name: 'Child One', age: 8, sex: 'M', tests: ['T:L001'] } })).s === 400, 'beneficiary needs the PIN verified first');
+    await call('POST', `/staff/phleb/orders/${pc}/verifypin`, { token: PH1, body: { pin: hb.j.pin } });
+    ok((await call('POST', `/staff/phleb/orders/${pc}/beneficiary`, { token: PH1, body: { name: 'C', age: 8, sex: 'M', tests: ['T:L001'] } })).s === 400, 'beneficiary name needed');
+    ok((await call('POST', `/staff/phleb/orders/${pc}/beneficiary`, { token: PH1, body: { name: 'Child One', age: 8, sex: 'M', tests: ['T:NOPE'] } })).s === 400, 'unknown test refused');
+    ok((await call('POST', `/staff/phleb/orders/${pc}/beneficiary`, { token: PH2, body: { name: 'Child One', age: 8, sex: 'M', tests: ['T:L001'] } })).s === 404, 'other phlebotomist cannot add');
+    const br = await call('POST', `/staff/phleb/orders/${pc}/beneficiary`, { token: PH1, body: { name: 'Child One', age: 8, sex: 'M', tests: ['T:L001'], price: 1 } });
+    ok(br.s === 201 && br.j.order.parent === pc && br.j.order.ph_status === 'started' && br.j.order.pin_ok === true && br.j.order.amount > 1 && br.j.parent.bene.length === 1, 'beneficiary added as its own started order, priced by the server');
+    ok((await call('GET', '/staff/phleb/orders?scope=mine', { token: PH1 })).j.orders.every((x) => x.parent === ''), 'beneficiaries are not listed as separate visits');
+    ok((await call('POST', `/staff/phleb/orders/${pc}/release`, { token: PH1 })).s === 400, 'cannot release a visit with beneficiaries');
+    await vialsDone(pc, PH1); r = await call('POST', `/staff/phleb/orders/${pc}/collected`, { token: PH1 }); ok(r.s === 400 && /Child One/.test(r.j.error), 'main visit waits for the beneficiary');
+    await vialsDone(br.j.order.code, PH1); ok((await call('POST', `/staff/phleb/orders/${br.j.order.code}/collected`, { token: PH1 })).j.order.ph_status === 'collected', 'beneficiary collected');
+    ok((await call('POST', `/staff/phleb/orders/${pc}/collected`, { token: PH1 })).j.order.ph_status === 'collected', 'main visit collected after the beneficiary'); }
   { r = await call('GET', `/staff/orders/${hc}/vials`, { token: REC }); ok(r.s === 200 && r.j.vials.length === 1 && r.j.selfie && r.j.verified_at === null, 'lab sees the vial record');
     const raw = await fetch(B + `/staff/orders/${hc}/vialimg?k=empty`, { headers: { Authorization: 'Bearer ' + REC, Origin: ORIGIN } }); ok(raw.status === 200 && raw.headers.get('content-type') === 'image/jpeg', 'lab can open a vial photo');
     ok((await call('POST', `/staff/orders/${hc}/verifysample`, { token: REC })).s === 403, 'reception cannot verify the sample');
@@ -252,7 +268,7 @@ try {
     const near = await call('POST', '/staff/orders', { token: REC, body: { name: 'Near By', mobile: '9811111118', kind: 'home', address: 'Ron', slot: Date.now() + 2 * 3600000, tests: [{ name: 'CBC', price: 300 }] } }); const nc = near.j.order.code;
     await call('POST', `/staff/phleb/orders/${nc}/pick`, { token: PH2 }); ok((await call('POST', `/staff/phleb/orders/${nc}/start`, { token: PH2 })).s === 200, 'can start within 3 hours of the visit'); }
   ok((await call('GET', `/staff/orders/${hc}`, { token: REC })).j.order.status === 'collected', 'lab sees collected');
-  ok((await call('GET', '/staff/phleb/orders?scope=served', { token: PH1 })).j.orders.length === 1 && (await call('GET', '/staff/phleb/home', { token: PH1 })).j.served === 1, 'served list and count');
+  ok((await call('GET', '/staff/phleb/orders?scope=served', { token: PH1 })).j.orders.length === 2 && (await call('GET', '/staff/phleb/home', { token: PH1 })).j.served === 2, 'served list and count');
   ok((await call('POST', `/staff/phleb/orders/${hc}/release`, { token: PH1 })).s === 400, 'a finished visit cannot be released');
   // ---- daily attendance (selfie + GPS)
   { const jpg = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(3000, 7)]).toString('base64');

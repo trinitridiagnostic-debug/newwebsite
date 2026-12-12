@@ -24,6 +24,7 @@ function vialDone($o) {   /* what is still missing before the sample can be mark
   foreach ($vs as $v) if ($v['barcode'] === '' || $v['barcode'] === null) $miss[] = $v['vtype'] . ' barcode';
   if (empty($o['ph_filled'])) $miss[] = 'Filled vial photo';
   if (empty($o['ph_selfie'])) $miss[] = 'Your selfie';
+  if (empty($o['parent_code'])) foreach (all("SELECT name FROM orders WHERE parent_code=? AND (ph_status IS NULL OR ph_status<>'collected')", [$o['code']]) as $c) $miss[] = 'Beneficiary ' . $c['name'] . ' not finished';
   return $miss;
 }
 function vialState($o) { $m = vialDone($o); return ['vials' => array_map('vialView', vialList($o['id'])), 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'prefix' => vialPrefix($o), 'missing' => $m, 'complete' => !$m, 'types' => VIAL_TYPES]; }
