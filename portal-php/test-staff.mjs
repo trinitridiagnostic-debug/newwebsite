@@ -347,6 +347,12 @@ try {
   ok((await call('POST', `/staff/phlebotomists/${nid}/delete`, { token: TLD })).s === 403, 'TL cannot delete a phlebotomist');
   ok((await call('GET', '/staff/orders', { token: TLD })).s === 403 && (await call('GET', '/staff/users', { token: TLD })).s === 403, 'TL cannot see lab orders or staff');
   ok((await call('GET', '/staff/me', { token: TLD })).j.staff.role === 'phleb_lead', 'TL role');
+  // ---- phlebotomist pre-screening test
+  r = await call('GET', '/public/screening'); ok(r.j.questions.length === 20 && r.j.pass === 70 && !JSON.stringify(r.j).includes('"correct"') && r.j.questions.every((q) => q.o.length === 4), 'screening questions served without answers');
+  ok((await call('POST', '/public/screening', { body: { name: 'A', mobile: '123', answers: {} } })).s === 400, 'screening needs name and mobile');
+  r = await call('POST', '/public/screening', { body: { name: 'Zero Score', mobile: '9811111111', answers: {} } }); ok(r.s === 200 && r.j.score === 0 && r.j.passed === false, 'blank test fails');
+  ok((await call('GET', '/staff/screening', { token: TLD })).j.results.length === 1 && (await call('GET', '/staff/screening', { token: TLD })).j.results[0].name === 'Zero Score', 'team lead sees screening results');
+  ok((await call('GET', '/staff/screening')).s === 401, 'screening results need login');
   // deactivate
   const rec = (await call('GET', '/staff/users', { token: A })).j.users.find((u) => u.username === 'rec1');
   await call('POST', '/staff/users/' + rec.id, { token: A, body: { active: false } }); ok((await call('GET', '/staff/orders', { token: REC })).s === 401, 'deactivated staff is locked out at once');

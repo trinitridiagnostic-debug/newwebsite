@@ -90,7 +90,7 @@ function db() {
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
   $mysql = strpos($dsn, 'mysql') === 0;
   if (!$mysql) $pdo->exec('PRAGMA busy_timeout=5000');
-  $mark = $dir . '/.schema-v24';
+  $mark = $dir . '/.schema-v25';
   if (!is_file($mark)) { migrate($pdo, $mysql); @file_put_contents($mark, '5'); }
   return $pdo;
 }
@@ -119,6 +119,7 @@ function migrate($pdo, $mysql) {
   $sql[] = "CREATE TABLE IF NOT EXISTS stock_items (id $ai, name VARCHAR(80) NOT NULL, unit VARCHAR(20) NOT NULL, qty INT NOT NULL DEFAULT 0, min_qty INT NOT NULL DEFAULT 0, active INT NOT NULL DEFAULT 1, updated BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS stock_log (id $ai, item_id INT NOT NULL, delta INT NOT NULL, note VARCHAR(120) NULL, by_name VARCHAR(60) NULL, ts BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS payments (id $ai, order_id VARCHAR(32) NOT NULL, ref VARCHAR(40) NOT NULL UNIQUE, amount BIGINT NOT NULL, mode VARCHAR(12) NOT NULL, created BIGINT NOT NULL)$tail";
+  $sql[] = "CREATE TABLE IF NOT EXISTS screening (id $ai, name VARCHAR(60) NOT NULL, mobile VARCHAR(12) NOT NULL, district VARCHAR(40) NULL, experience VARCHAR(40) NULL, score INT NOT NULL, total INT NOT NULL, passed INT NOT NULL, answers TEXT NULL, created BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS leaves (id $ai, staff_id VARCHAR(32) NOT NULL, from_d VARCHAR(10) NOT NULL, to_d VARCHAR(10) NOT NULL, reason VARCHAR(200) NULL, created BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS sos (id $ai, staff_id VARCHAR(32) NOT NULL, staff_name VARCHAR(60) NOT NULL, lat DOUBLE NULL, lng DOUBLE NULL, note VARCHAR(200) NULL, created BIGINT NOT NULL, ack_by VARCHAR(60) NULL, ack_at BIGINT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS attendance (id $ai, staff_id VARCHAR(32) NOT NULL, day VARCHAR(10) NOT NULL, at BIGINT NOT NULL, lat DOUBLE NOT NULL, lng DOUBLE NOT NULL, acc DOUBLE NULL, selfie VARCHAR(60) NOT NULL, UNIQUE (staff_id, day))$tail";
@@ -500,6 +501,7 @@ function route() {
     http_response_code(200); header('Content-Type: application/pdf'); header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $o['code']) . '-report.pdf"');
     header('Content-Length: ' . filesize(reportPath($o))); readfile(reportPath($o)); exit;
   }
+  if ($path === '/public/screening' && ($m === 'GET' || $m === 'POST')) { require_once __DIR__ . '/screening.php'; scrPublic($m); }
   if ($path === '/public/booking' && $m === 'POST') { require_once __DIR__ . '/staff.php'; publicBooking(); }
   if (strpos($path, '/staff') === 0) { require __DIR__ . '/staff.php'; staff($path, $m); }
   if (strpos($path, '/lab/') === 0) lab($path, $m);

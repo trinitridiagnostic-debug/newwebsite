@@ -16,6 +16,7 @@
     visits: '<path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
     att: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 9h18M9 15l2 2 4-4"/>',
     leave: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M8 15h8"/>',
+    quiz: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16l1.5 1.5L14 14"/>',
     sos: '<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>', add: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3.4-6 6.5-6s5.9 2 6.5 6M19 8v6M16 11h6"/>',
     pw: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h.01M12 12h.01M17 12h.01"/>', out: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
     back: '<path d="M15 5l-7 7 7 7"/>', home: '<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>', call: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>'
@@ -70,7 +71,7 @@
     page.appendChild(el('div', 'hello', ['Manage your team']));
     var grid = el('div', 'grid'), badge = {};
     function tile(key, label, icon, hash, fn) { var b = el('button', { type: 'button', onclick: fn || function () { location.hash = hash; } }, [svg(icon, 30), el('span', { text: label })]); b.appendChild(el('span', { class: 'n', hidden: true })); badge[key] = $('.n', b); grid.appendChild(b); }
-    tile('team', 'Team', 'team', '#team'); tile('visits', 'Visits', 'visits', '#visits'); tile('att', 'Attendance', 'att', '#attendance'); tile('leave', 'Leave', 'leave', '#leaves'); tile('sos', 'SOS', 'sos', '#sos'); tile('add', 'Add phlebo', 'add', '#edit');
+    tile('team', 'Team', 'team', '#team'); tile('visits', 'Visits', 'visits', '#visits'); tile('att', 'Attendance', 'att', '#attendance'); tile('leave', 'Leave', 'leave', '#leaves'); tile('sos', 'SOS', 'sos', '#sos'); tile('add', 'Add phlebo', 'add', '#edit'); tile('scr', 'Screening', 'quiz', '#screening');
     tile('pw', 'Password', 'pw', '#password'); tile('out', 'Logout', 'out', null, function () { logout(); });
     page.appendChild(grid);
     function count(node, n) { var from = parseInt(node.textContent, 10) || 0; if (from === n) return; var t0 = performance.now(); (function f(t) { var p = Math.min(1, (t - t0) / 700); node.textContent = Math.round(from + (n - from) * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(f); })(t0); }
@@ -199,11 +200,28 @@
     load();
   };
 
+  V.screening = function (page) {
+    header('Screening results', '#home'); loading(page);
+    api('GET', '/staff/screening').then(function (d) {
+      page.textContent = ''; var url = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'phlebo-test.html';
+      page.appendChild(el('div', 'card', [el('div', 'nm', ['Test link for candidates']), el('div', 'meta', [url]), el('div', 'btns', [
+        el('button', { type: 'button', class: 'btn', text: 'Copy link', onclick: function () { try { navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { toast(url); } } }),
+        el('a', { class: 'btn pri', style: 'text-align:center;text-decoration:none', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent('Trinetri Diagnostics phlebotomist pre-screening test: ' + url), text: 'Share on WhatsApp' })])]));
+      page.appendChild(el('div', 'sec', ['Candidates (' + d.results.length + '), pass mark ' + d.pass + '%']));
+      if (!d.results.length) page.appendChild(el('div', 'empty', ['No one has taken the test yet.']));
+      d.results.forEach(function (x) { var pct = Math.round(x.score * 100 / x.total);
+        page.appendChild(el('div', 'card', [el('div', 'row', [el('span', 'pav', [initials(x.name)]), el('div', 'grow', [el('div', 'nm', [x.name]), el('div', 'meta', [[x.district, x.experience].filter(Boolean).join(' - ') + ' - ' + dt(x.created)])]), el('span', 'ps ' + (x.passed ? 'on' : 'off'), [pct + '%'])]),
+          el('div', 'btns', [el('a', { class: 'btn', style: 'text-align:center;text-decoration:none', href: 'tel:+91' + x.mobile, text: 'Call' }), el('a', { class: 'btn', style: 'text-align:center;text-decoration:none', target: '_blank', rel: 'noopener', href: 'https://wa.me/91' + x.mobile, text: 'WhatsApp' }), el('button', { type: 'button', class: 'btn pri', text: 'Add as phlebo', onclick: function () { try { sessionStorage.setItem('trin.tl.pre', JSON.stringify({ name: x.name, mobile: x.mobile, district: x.district })); } catch (e) { } location.hash = '#edit'; } })])]));
+      });
+    }).catch(function (e) { fail(page, e); });
+  };
+
   /* ---------- add / edit a phlebotomist ---------- */
+  function takePre() { var p = {}; try { p = JSON.parse(sessionStorage.getItem('trin.tl.pre') || '{}'); sessionStorage.removeItem('trin.tl.pre'); } catch (e) { } return p; }
   V.edit = function (page, id) {
     header(id ? 'Edit phlebotomist' : 'Add phlebotomist', id ? '#member/' + encodeURIComponent(id) : '#home');
     var f = el('div', 'form'); page.appendChild(f); f.appendChild(el('div', 'empty', ['Loading...']));
-    (id ? api('GET', '/staff/phlebotomists').then(function (d) { return d.phlebotomists.filter(function (x) { return x.id === id; })[0]; }) : Promise.resolve({})).then(function (p) {
+    (id ? api('GET', '/staff/phlebotomists').then(function (d) { return d.phlebotomists.filter(function (x) { return x.id === id; })[0]; }) : Promise.resolve(takePre())).then(function (p) {
       if (!p) throw new Error('Phlebotomist not found.'); f.textContent = '';
       function fld(label, node) { f.appendChild(el('label', { text: label })); f.appendChild(node); return node; }
       var name = fld('Name', el('input', { value: p.name || '', maxlength: 60 })), mob = fld('Mobile (10 digits)', el('input', { value: p.mobile || '', inputmode: 'numeric', maxlength: 10 })), user = fld('Username', el('input', { value: p.username || '', autocapitalize: 'none', maxlength: 30 })),
