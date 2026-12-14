@@ -347,6 +347,21 @@ try {
   ok((await call('POST', `/staff/phlebotomists/${nid}/delete`, { token: TLD })).s === 403, 'TL cannot delete a phlebotomist');
   ok((await call('GET', '/staff/orders', { token: TLD })).s === 403 && (await call('GET', '/staff/users', { token: TLD })).s === 403, 'TL cannot see lab orders or staff');
   ok((await call('GET', '/staff/me', { token: TLD })).j.staff.role === 'phleb_lead', 'TL role');
+  // ---- referring doctors
+  r = await call('GET', '/staff/refdoctors', { token: REC }); ok(r.s === 200 && r.j.doctors.length > 20 && r.j.share_pct === undefined && r.j.doctors[0].share_pct === undefined, 'doctor list is seeded from doctors.js and reception cannot see shares');
+  ok((await call('POST', '/staff/refdoctors', { token: REC, body: { name: 'Dr. Test Referrer', mobile: '9845012345', speciality: 'GP', share_pct: 15 } })).s === 201, 'reception adds a doctor');
+  ok((await call('POST', '/staff/refdoctors', { token: REC, body: { name: 'dr. test referrer' } })).s === 400, 'duplicate doctor refused');
+  r = await call('GET', '/staff/refdoctors', { token: A }); const rd = r.j.doctors.find((d) => d.name === 'Dr. Test Referrer'); ok(rd && rd.share_pct === null, 'reception cannot set the share');
+  ok((await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 10 } })).j.ok, 'admin sets the share');
+  ok((await call('POST', '/staff/refdoctors/default', { token: REC, body: { share_pct: 5 } })).s === 403, 'default share is admin only');
+  r = await call('POST', '/staff/orders', { token: REC, body: { name: 'Ref Patient', mobile: '9811119999', tests: [{ id: 'L001', name: 'CBC', price: 1000 }], ref_doctor: 'Dr. Test Referrer', ref_doc_mobile: '9845012345', kind: 'walk-in' } }); ok(r.s === 201, 'order with a referring doctor');
+  r = await call('POST', '/staff/orders', { token: REC, body: { name: 'Ref Patient2', mobile: '9811119998', tests: [{ id: 'L001', name: 'CBC', price: 500 }], ref_doctor: 'Dr. Brand New Typed', ref_doc_mobile: '9845099999', kind: 'walk-in' } });
+  ok((await call('GET', '/staff/refdoctors', { token: REC })).j.doctors.some((d) => d.name === 'Dr. Brand New Typed' && d.mobile === '9845099999'), 'a doctor typed on an order joins the list');
+  ok((await call('GET', '/staff/refdoctors/analytics', { token: REC })).s === 403, 'analytics need the office permission');
+  r = await call('GET', '/staff/refdoctors/analytics', { token: A }); const ad = r.j.doctors.find((d) => d.name === 'Dr. Test Referrer');
+  ok(r.s === 200 && ad && ad.all.orders === 1 && ad.all.billed === 1000 && ad.all.share === 100 && ad.today.orders === 1 && ad.month.orders === 1, 'analytics: orders, billed and share (10%) for the doctor');
+  ok(r.j.series.day.length === 30 && r.j.series.week.length === 12 && r.j.series.month.length === 12 && r.j.periods.today.orders >= 2 && Array.isArray(r.j.insights) && r.j.insights.length > 0, 'analytics: series, periods and insights');
+  ok((await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { name: 'Dr. Test Referrer Renamed' } })).j.ok && (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.some((d) => d.name === 'Dr. Test Referrer Renamed' && d.all.orders === 1), 'renaming a doctor moves the old orders');
   // ---- phlebotomist pre-screening test
   r = await call('GET', '/public/screening'); ok(r.j.questions.length === 20 && r.j.pass === 70 && !JSON.stringify(r.j).includes('"correct"') && r.j.questions.every((q) => q.o.length === 4), 'screening questions served without answers');
   ok((await call('POST', '/public/screening', { body: { name: 'A', mobile: '123', answers: {} } })).s === 400, 'screening needs name and mobile');

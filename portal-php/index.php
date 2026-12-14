@@ -90,7 +90,7 @@ function db() {
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
   $mysql = strpos($dsn, 'mysql') === 0;
   if (!$mysql) $pdo->exec('PRAGMA busy_timeout=5000');
-  $mark = $dir . '/.schema-v25';
+  $mark = $dir . '/.schema-v26';
   if (!is_file($mark)) { migrate($pdo, $mysql); @file_put_contents($mark, '5'); }
   return $pdo;
 }
@@ -120,6 +120,7 @@ function migrate($pdo, $mysql) {
   $sql[] = "CREATE TABLE IF NOT EXISTS stock_log (id $ai, item_id INT NOT NULL, delta INT NOT NULL, note VARCHAR(120) NULL, by_name VARCHAR(60) NULL, ts BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS payments (id $ai, order_id VARCHAR(32) NOT NULL, ref VARCHAR(40) NOT NULL UNIQUE, amount BIGINT NOT NULL, mode VARCHAR(12) NOT NULL, created BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS screening (id $ai, name VARCHAR(60) NOT NULL, mobile VARCHAR(12) NOT NULL, district VARCHAR(40) NULL, experience VARCHAR(40) NULL, score INT NOT NULL, total INT NOT NULL, passed INT NOT NULL, answers TEXT NULL, created BIGINT NOT NULL)$tail";
+  $sql[] = "CREATE TABLE IF NOT EXISTS ref_doctors (id VARCHAR(12) PRIMARY KEY, name VARCHAR(80) NOT NULL, mobile VARCHAR(12) NULL, speciality VARCHAR(60) NULL, clinic VARCHAR(100) NULL, city VARCHAR(60) NULL, share_pct DOUBLE NULL, active TINYINT NOT NULL DEFAULT 1, created BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS leaves (id $ai, staff_id VARCHAR(32) NOT NULL, from_d VARCHAR(10) NOT NULL, to_d VARCHAR(10) NOT NULL, reason VARCHAR(200) NULL, created BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS sos (id $ai, staff_id VARCHAR(32) NOT NULL, staff_name VARCHAR(60) NOT NULL, lat DOUBLE NULL, lng DOUBLE NULL, note VARCHAR(200) NULL, created BIGINT NOT NULL, ack_by VARCHAR(60) NULL, ack_at BIGINT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS attendance (id $ai, staff_id VARCHAR(32) NOT NULL, day VARCHAR(10) NOT NULL, at BIGINT NOT NULL, lat DOUBLE NOT NULL, lng DOUBLE NOT NULL, acc DOUBLE NULL, selfie VARCHAR(60) NOT NULL, UNIQUE (staff_id, day))$tail";

@@ -138,7 +138,7 @@ function createOrder($s) {
   }
   $cu = one('SELECT id FROM users WHERE mobile=? AND verified=1', [$mobile]);   // a verified customer account sees the new order straight away
   if ($cu) autoLink($cu['id'], $mobile);
-  setVisit($id, $b); q('UPDATE orders SET ref_doc_mobile=? WHERE id=?', [docMobile($b), $id]);
+  setVisit($id, $b); q('UPDATE orders SET ref_doc_mobile=? WHERE id=?', [docMobile($b), $id]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
   if ($pid !== '') {
     q("UPDATE orders SET ph_id=?, ph_status='assigned', ph_at=? WHERE id=?", [$pid, nowms(), $id]);
   }
@@ -181,7 +181,7 @@ function updateOrder($s, $o) {
   }
   q('UPDATE orders SET name=?, mobile=?, age=?, sex=?, ref_doctor=?, kind=?, notes=?, tests=?, amount=?, discount=? WHERE id=?',
     [$name, $mobile !== '' ? $mobile : $o['mobile'], $age, $sex, $doc, $kind, $notes, json_encode($tests, JSON_UNESCAPED_UNICODE), $amount, $disc, $o['id']]);
-  setVisit($o['id'], $b); q('UPDATE orders SET ref_doc_mobile=? WHERE id=?', [docMobile($b), $o['id']]);
+  setVisit($o['id'], $b); q('UPDATE orders SET ref_doc_mobile=? WHERE id=?', [docMobile($b), $o['id']]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
   out(['order' => sView(sFresh($o['id']))]);
 }
 
@@ -302,6 +302,7 @@ function staff($path, $m) {
   require_once __DIR__ . '/pay.php'; require_once __DIR__ . '/dr.php'; drRoutes($path, $m, $s);
   require_once __DIR__ . '/crm.php'; crmRoutes($path, $m, $s);
   if ($m === 'GET' && preg_match('#^/staff/screening/(\d+)$#', $path, $sr)) { require_once __DIR__ . '/screening.php'; scrDetail($s, $sr[1]); }
+  if (strpos($path, '/staff/refdoctors') === 0) { require_once __DIR__ . '/refdoc.php'; refDocRoutes($path, $m, $s); }
   if ($path === '/staff/screening' && $m === 'GET') { require_once __DIR__ . '/screening.php'; scrStaff($s); }
   require_once __DIR__ . '/phleb.php'; phlebRoutes($path, $m, $s);
   if ($path === '/staff/catalog' && $m === 'GET') { need($s, 'staff'); out(['catalog' => catalogRead()]); }
