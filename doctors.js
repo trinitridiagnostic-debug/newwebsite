@@ -6,11 +6,25 @@
   window.docPicker = function (L, name, mobile) {
     var el = L.el, sel = el('select'), num = el('input', { readonly: 'readonly', placeholder: "Doctor's number", 'aria-label': "Doctor's number" }),
       on = el('input', { placeholder: 'Doctor name' }), om = el('input', { placeholder: 'Doctor mobile number', inputmode: 'tel', maxlength: '10' }), other = el('div', 'form2'), node = el('div');
-    var DOCTORS = (L.refDocs && L.refDocs.length ? L.refDocs : STATIC).slice().sort(function (a, b) { return a[0].localeCompare(b[0]); });
-    sel.appendChild(el('option', { value: 'self', text: 'Self' }));
-    DOCTORS.forEach(function (d, i) { sel.appendChild(el('option', { value: String(i), text: d[0] })); });
-    sel.appendChild(el('option', { value: 'other', text: 'Other / new doctor (type name and number, it is saved to the list)' }));
-    other.appendChild(L.fld('Doctor name', on)); other.appendChild(L.fld('Doctor mobile', om));
+    var DOCTORS = [];
+    function build(pick) {
+      DOCTORS = (L.refDocs && L.refDocs.length ? L.refDocs : STATIC).slice().sort(function (a, b) { return a[0].localeCompare(b[0]); }); sel.textContent = '';
+      sel.appendChild(el('option', { value: 'self', text: 'Self' }));
+      DOCTORS.forEach(function (d, i) { sel.appendChild(el('option', { value: String(i), text: d[0] })); });
+      sel.appendChild(el('option', { value: 'other', text: 'Other / new doctor (type name and number, then tap Add to list)' }));
+      if (pick) { var k = -1; DOCTORS.forEach(function (d, i) { if (d[0].toLowerCase() === pick.toLowerCase()) k = i; }); if (k >= 0) sel.value = String(k); }
+    }
+    build();
+    var addMsg = el('span', 'msg'), addBtn = el('button', { type: 'button', class: 'btn sm', text: '+ Add to doctor list', style: 'margin-top:6px' }), addRow = el('div', null, [addBtn, ' ', addMsg]);
+    addBtn.addEventListener('click', function () {
+      var nm = on.value.trim(), mb = om.value;
+      if (nm.length < 2) { L.say(addMsg, 'Enter the doctor name first.', 'err'); return; } if (mb && !/^[6-9]\d{9}$/.test(mb)) { L.say(addMsg, 'Enter a valid 10-digit mobile number.', 'err'); return; }
+      addBtn.disabled = true; L.say(addMsg, 'Adding...', 'info');
+      L.api('POST', '/staff/refdoctors', { name: nm, mobile: mb }).then(function () {
+        L.refDocs = (L.refDocs && L.refDocs.length ? L.refDocs : STATIC).concat([[nm, mb]]); build(nm); show(); addBtn.disabled = false; L.say(addMsg, '', ''); L.toast(nm + ' added to the doctor list');
+      }).catch(function (e) { addBtn.disabled = false; L.say(addMsg, e.message, 'err'); });
+    });
+    other.appendChild(L.fld('Doctor name', on)); other.appendChild(L.fld('Doctor mobile', om)); other.appendChild(addRow);
     node.appendChild(sel); node.appendChild(num); node.appendChild(other);
     function show() {
       var v = sel.value; other.hidden = v !== 'other'; num.hidden = v === 'self' || v === 'other';
