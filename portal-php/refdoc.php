@@ -2,12 +2,15 @@
 /* Referring doctors: the list used in "Referred by", and the analytics (daily / weekly / monthly referrals and the doctor's share). */
 function refDocKey($n) { return mb_strtolower(trim((string)$n)); }
 function refDocDefault() { $r = one("SELECT v FROM crm_settings WHERE k='ref_share_default'"); return $r ? (float)$r['v'] : 0.0; }
+function refDocDefaultType() { $r = one("SELECT v FROM crm_settings WHERE k='ref_share_default_type'"); return $r && $r['v'] === 'fixed' ? 'fixed' : 'pct'; }
+function refDocShare($amt, $rate, $type) { return $type === 'fixed' ? (float)$rate : $amt * $rate / 100; }
+function refDocRate($v, $type) { if (!is_numeric($v) || $v < 0) throw bad('Enter the share as a number.'); if ($type === 'fixed') { if ($v > 100000) throw bad('A fixed share per order can be at most Rs 1,00,000.'); } elseif ($v > 100) throw bad('Share must be between 0 and 100 percent.'); return (float)$v; }
 function refDocAdd($name, $mobile, $x = []) {
   $name = clean($name, 80); if ($name === '') return null;
   $ex = one('SELECT id FROM ref_doctors WHERE LOWER(name)=?', [refDocKey($name)]); if ($ex) return $ex['id'];
   $id = rnd(8); $m = preg_replace('/\D/', '', (string)$mobile); $m = strlen($m) >= 10 ? substr($m, -10) : '';
-  q('INSERT INTO ref_doctors (id, name, mobile, speciality, clinic, city, share_pct, active, created) VALUES (?,?,?,?,?,?,?,1,?)',
-    [$id, $name, $m, clean($x['speciality'] ?? '', 60), clean($x['clinic'] ?? '', 100), clean($x['city'] ?? '', 60), isset($x['share_pct']) && $x['share_pct'] !== '' && $x['share_pct'] !== null ? (float)$x['share_pct'] : null, nowms()]);
+  q('INSERT INTO ref_doctors (id, name, mobile, speciality, clinic, city, share_pct, share_type, active, created) VALUES (?,?,?,?,?,?,?,?,1,?)',
+    [$id, $name, $m, clean($x['speciality'] ?? '', 60), clean($x['clinic'] ?? '', 100), clean($x['city'] ?? '', 60), isset($x['share_pct']) && $x['share_pct'] !== '' && $x['share_pct'] !== null ? (float)$x['share_pct'] : null, isset($x['share_pct']) && $x['share_pct'] !== '' && $x['share_pct'] !== null ? (($x['share_type'] ?? '') === 'fixed' ? 'fixed' : 'pct') : null, nowms()]);
   return $id;
 }
 /* the first time, load the doctors that were in doctors.js */
@@ -27,9 +30,9 @@ function refDocBody($s, $old = null) {
   $b = body(); $o = []; $name = isset($b['name']) ? clean($b['name'], 80) : ($old['name'] ?? ''); if (mb_strlen($name) < 2) throw bad('Enter the doctor name.');
   $mob = preg_replace('/\D/', '', (string)($b['mobile'] ?? ($old['mobile'] ?? ''))); $mob = strlen($mob) >= 10 ? substr($mob, -10) : $mob; if ($mob !== '' && !preg_match('/^[6-9]\d{9}$/', $mob)) throw bad('Enter a valid 10-digit mobile number.');
   $sp = isset($b['speciality']) ? clean($b['speciality'], 60) : ($old['speciality'] ?? ''); $cl = isset($b['clinic']) ? clean($b['clinic'], 100) : ($old['clinic'] ?? ''); $ci = isset($b['city']) ? clean($b['city'], 60) : ($old['city'] ?? '');
-  $sh = $old ? $old['share_pct'] : null;
-  if (staff_can($s, 'office') && array_key_exists('share_pct', $b)) { $v = $b['share_pct']; if ($v === '' || $v === null) $sh = null; else { if (!is_numeric($v) || $v < 0 || $v > 100) throw bad('Share must be between 0 and 100 percent.'); $sh = (float)$v; } }
-  return [$name, $mob, $sp, $cl, $ci, $sh, isset($b['active']) ? ($b['active'] ? 1 : 0) : (int)($old['active'] ?? 1)];
+  $sh = $old ? $old['share_pct'] : null; $st = $old ? $old['share_type'] : null;
+  if (staff_can($s, 'office') && array_key_exists('share_pct', $b)) { $v = $b['share_pct']; if ($v === '' || $v === null) { $sh = null; $st = null; } else { $st = ($b['share_type'] ?? '') === 'fixed' ? 'fixed' : 'pct'; $sh = refDocRate($v, $st); } }
+  return [$name, $mob, $sp, $cl, $ci, $sh, $st, isset($b['active']) ? ($b['active'] ? 1 : 0) : (int)($old['active'] ?? 1)];
 }
 function refDocRoutes($path, $m, $s) {
   refDocSeed();
@@ -39,33 +42,33 @@ function refDocRoutes($path, $m, $s) {
     $cnt = []; foreach (all("SELECT LOWER(TRIM(ref_doctor)) AS k, COUNT(*) AS n, MAX(created) AS last FROM orders WHERE ref_doctor IS NOT NULL AND ref_doctor<>'' GROUP BY LOWER(TRIM(ref_doctor))") as $r) $cnt[$r['k']] = $r;
     $rows = array_map(function ($d) use ($cnt, $office) { $c = $cnt[refDocKey($d['name'])] ?? null;
       $x = ['id' => $d['id'], 'name' => $d['name'], 'mobile' => (string)$d['mobile'], 'speciality' => (string)$d['speciality'], 'clinic' => (string)$d['clinic'], 'city' => (string)$d['city'], 'active' => (int)$d['active'] === 1, 'orders' => $c ? (int)$c['n'] : 0, 'last' => $c ? (int)$c['last'] : null];
-      if ($office) $x['share_pct'] = $d['share_pct'] === null ? null : (float)$d['share_pct']; return $x; }, all('SELECT * FROM ref_doctors ORDER BY name'));
-    $o = ['doctors' => $rows]; if ($office) $o['default_share'] = refDocDefault(); out($o);
+      if ($office) { $x['share_pct'] = $d['share_pct'] === null ? null : (float)$d['share_pct']; $x['share_type'] = $d['share_type'] === 'fixed' ? 'fixed' : 'pct'; } return $x; }, all('SELECT * FROM ref_doctors ORDER BY name'));
+    $o = ['doctors' => $rows]; if ($office) { $o['default_share'] = refDocDefault(); $o['default_type'] = refDocDefaultType(); } out($o);
   }
   if ($path === '/staff/refdoctors' && $m === 'POST') {
-    list($name, $mob, $sp, $cl, $ci, $sh) = refDocBody($s); if (one('SELECT 1 AS x FROM ref_doctors WHERE LOWER(name)=?', [refDocKey($name)])) throw bad('A doctor with this name is already in the list.');
-    $id = refDocAdd($name, $mob, ['speciality' => $sp, 'clinic' => $cl, 'city' => $ci, 'share_pct' => $sh]); out(['id' => $id], 201);
+    list($name, $mob, $sp, $cl, $ci, $sh, $st) = refDocBody($s); if (one('SELECT 1 AS x FROM ref_doctors WHERE LOWER(name)=?', [refDocKey($name)])) throw bad('A doctor with this name is already in the list.');
+    $id = refDocAdd($name, $mob, ['speciality' => $sp, 'clinic' => $cl, 'city' => $ci, 'share_pct' => $sh, 'share_type' => $st]); out(['id' => $id], 201);
   }
   if ($path === '/staff/refdoctors/default' && $m === 'POST') {
-    need($s, 'office'); $v = field(body(), 'share_pct'); if (!is_numeric($v) || $v < 0 || $v > 100) throw bad('Share must be between 0 and 100 percent.');
-    q("DELETE FROM crm_settings WHERE k='ref_share_default'"); q("INSERT INTO crm_settings (k, v) VALUES ('ref_share_default', ?)", [(string)(float)$v]); out(['ok' => true]);
+    need($s, 'office'); $b = body(); $ty = ($b['share_type'] ?? '') === 'fixed' ? 'fixed' : 'pct'; $v = refDocRate(field($b, 'share_pct'), $ty);
+    q("DELETE FROM crm_settings WHERE k IN ('ref_share_default','ref_share_default_type')"); q("INSERT INTO crm_settings (k, v) VALUES ('ref_share_default', ?)", [(string)$v]); q("INSERT INTO crm_settings (k, v) VALUES ('ref_share_default_type', ?)", [$ty]); out(['ok' => true]);
   }
   if ($m === 'POST' && preg_match('#^/staff/refdoctors/([^/]+?)(?:/(delete))?$#', $path, $r)) {
     $d = one('SELECT * FROM ref_doctors WHERE id=?', [rawurldecode($r[1])]); if (!$d) throw new HttpErr(404, 'Doctor not found.');
     if (($r[2] ?? '') === 'delete') { need($s, 'office'); q('DELETE FROM ref_doctors WHERE id=?', [$d['id']]); out(['ok' => true]); }
-    list($name, $mob, $sp, $cl, $ci, $sh, $act) = refDocBody($s, $d);
+    list($name, $mob, $sp, $cl, $ci, $sh, $st, $act) = refDocBody($s, $d);
     if (refDocKey($name) !== refDocKey($d['name'])) {
       if (one('SELECT 1 AS x FROM ref_doctors WHERE LOWER(name)=? AND id<>?', [refDocKey($name), $d['id']])) throw bad('A doctor with this name is already in the list.');
       q('UPDATE orders SET ref_doctor=? WHERE LOWER(TRIM(ref_doctor))=?', [$name, refDocKey($d['name'])]);   // old orders follow the new name
     }
-    q('UPDATE ref_doctors SET name=?, mobile=?, speciality=?, clinic=?, city=?, share_pct=?, active=? WHERE id=?', [$name, $mob, $sp, $cl, $ci, $sh, $act, $d['id']]); out(['ok' => true]);
+    q('UPDATE ref_doctors SET name=?, mobile=?, speciality=?, clinic=?, city=?, share_pct=?, share_type=?, active=? WHERE id=?', [$name, $mob, $sp, $cl, $ci, $sh, $st, $act, $d['id']]); out(['ok' => true]);
   }
   throw new HttpErr(404, 'Not found.');
 }
 function refDocAnalytics($s) {
   need($s, 'office');
   $tz = (int)($_GET['tz'] ?? 330); $off = $tz * 60000; $now = nowms(); $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? 0); if ($to <= 0) $to = $now + 86400000;
-  $def = refDocDefault(); $docs = []; foreach (all('SELECT * FROM ref_doctors') as $d) $docs[refDocKey($d['name'])] = $d;
+  $def = refDocDefault(); $defT = refDocDefaultType(); $docs = []; foreach (all('SELECT * FROM ref_doctors') as $d) $docs[refDocKey($d['name'])] = $d;
   $dayI = function ($ms) use ($off) { return (int)floor(((int)$ms + $off) / 86400000); };
   $today = $dayI($now); $wk = function ($di) { return (int)floor(($di + 3) / 7); }; $thisWk = $wk($today); $mon = function ($ms) use ($off) { return gmdate('Y-m', (int)(((int)$ms + $off) / 1000)); }; $thisMon = $mon($now);
   $prevMon = gmdate('Y-m', strtotime(gmdate('Y-m-01', (int)(($now + $off) / 1000)) . ' -1 month'));
@@ -77,8 +80,8 @@ function refDocAnalytics($s) {
     $c = (int)$o['created']; $amt = (int)$o['amount']; $inR = $c >= $from && $c < $to; $key = refDocKey($o['ref_doctor']);
     if ($inR) { $rangeAll['orders']++; $rangeAll['billed'] += $amt; }
     if ($key === '' || $key === 'self') { if ($inR) { $selfN++; $selfB += $amt; } continue; }
-    $d = $docs[$key] ?? null; $pct = $d ? ($d['share_pct'] === null ? $def : (float)$d['share_pct']) : $def; $sh = $amt * $pct / 100;
-    if (!isset($per[$key])) $per[$key] = ['id' => $d ? $d['id'] : '', 'name' => $d ? $d['name'] : trim($o['ref_doctor']), 'pct' => $pct, 'listed' => (bool)$d, 'range' => $mk(), 'today' => $mk(), 'week' => $mk(), 'month' => $mk(), 'all' => $mk(), 'last' => 0, 'first' => $c, 'months' => []];
+    $d = $docs[$key] ?? null; $pct = $d ? ($d['share_pct'] === null ? $def : (float)$d['share_pct']) : $def; $ty = $d ? ($d['share_pct'] === null ? $defT : ($d['share_type'] === 'fixed' ? 'fixed' : 'pct')) : $defT; $sh = refDocShare($amt, $pct, $ty);
+    if (!isset($per[$key])) $per[$key] = ['id' => $d ? $d['id'] : '', 'name' => $d ? $d['name'] : trim($o['ref_doctor']), 'pct' => $pct, 'type' => $ty, 'listed' => (bool)$d, 'range' => $mk(), 'today' => $mk(), 'week' => $mk(), 'month' => $mk(), 'all' => $mk(), 'last' => 0, 'first' => $c, 'months' => []];
     $p =& $per[$key]; $di = $dayI($c); $w = $wk($di); $mm = $mon($c);
     $add($p['all'], $amt, $sh); $add($all, $amt, $sh); $p['last'] = max($p['last'], $c); $p['first'] = min($p['first'], $c);
     if ($inR) { $add($p['range'], $amt, $sh); $add($tot, $amt, $sh); }
@@ -113,6 +116,6 @@ function refDocAnalytics($s) {
   if ($quiet) $in[] = ['kind' => 'info', 'text' => $quiet . ' of ' . $listed . ' doctors on your list have never referred an order yet.'];
   if ($noShare) $in[] = ['kind' => 'warn', 'text' => $noShare . ' doctor' . ($noShare > 1 ? 's have' : ' has') . ' no share % set, so their share shows as Rs 0. Set a default share % or a share per doctor.'];
   $best = null; foreach ($series['day'] as $dd) if (!$best || $dd['billed'] > $best['billed']) $best = $dd; if ($best && $best['billed'] > 0) $in[] = ['kind' => 'info', 'text' => 'Best referral day in the last 30 days: ' . $best['label'] . ' with ' . $best['orders'] . ' orders (Rs ' . number_format($best['billed']) . ').'];
-  out(['default_share' => $def, 'listed' => $listed, 'active' => $active, 'range' => ['from' => $from, 'to' => $to, 'referred' => $tot, 'all_orders' => $rangeAll['orders'], 'all_billed' => $rangeAll['billed'], 'self_orders' => $selfN, 'self_billed' => $selfB, 'doctors' => count($rangeRows)], 'all_time' => $all,
+  out(['default_share' => $def, 'default_type' => $defT, 'listed' => $listed, 'active' => $active, 'range' => ['from' => $from, 'to' => $to, 'referred' => $tot, 'all_orders' => $rangeAll['orders'], 'all_billed' => $rangeAll['billed'], 'self_orders' => $selfN, 'self_billed' => $selfB, 'doctors' => count($rangeRows)], 'all_time' => $all,
     'periods' => $pTot, 'series' => $series, 'doctors' => $rows, 'insights' => $in]);
 }

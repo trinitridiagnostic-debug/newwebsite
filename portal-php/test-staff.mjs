@@ -358,9 +358,12 @@ try {
   r = await call('POST', '/staff/orders', { token: REC, body: { name: 'Ref Patient2', mobile: '9811119998', tests: [{ id: 'L001', name: 'CBC', price: 500 }], ref_doctor: 'Dr. Brand New Typed', ref_doc_mobile: '9845099999', kind: 'walk-in' } });
   ok((await call('GET', '/staff/refdoctors', { token: REC })).j.doctors.some((d) => d.name === 'Dr. Brand New Typed' && d.mobile === '9845099999'), 'a doctor typed on an order joins the list');
   ok((await call('GET', '/staff/refdoctors/analytics', { token: REC })).s === 403, 'analytics need the office permission');
-  r = await call('GET', '/staff/refdoctors/analytics', { token: A }); const ad = r.j.doctors.find((d) => d.name === 'Dr. Test Referrer');
+  r = await call('GET', '/staff/refdoctors/analytics', { token: A }); let ad2; const ad = r.j.doctors.find((d) => d.name === 'Dr. Test Referrer');
   ok(r.s === 200 && ad && ad.all.orders === 1 && ad.all.billed === 1000 && ad.all.share === 100 && ad.today.orders === 1 && ad.month.orders === 1, 'analytics: orders, billed and share (10%) for the doctor');
   ok(r.j.series.day.length === 30 && r.j.series.week.length === 12 && r.j.series.month.length === 12 && r.j.periods.today.orders >= 2 && Array.isArray(r.j.insights) && r.j.insights.length > 0, 'analytics: series, periods and insights');
+  r = await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 75, share_type: 'fixed' } }); ok(r.j.ok, 'admin sets a fixed share per order');
+  ad2 = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Test Referrer' || d.name === 'Dr. Test Referrer Renamed'); ok(ad2 && ad2.type === 'fixed' && ad2.all.share === 75 && ad2.all.billed === 1000, 'fixed share is Rs 75 per order, whatever the bill');
+  ok((await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 200, share_type: 'pct' } })).s === 400, 'percent above 100 refused');
   ok((await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { name: 'Dr. Test Referrer Renamed' } })).j.ok && (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.some((d) => d.name === 'Dr. Test Referrer Renamed' && d.all.orders === 1), 'renaming a doctor moves the old orders');
   // ---- phlebotomist pre-screening test
   r = await call('GET', '/public/screening'); ok(r.j.questions.length === 20 && r.j.pass === 70 && !JSON.stringify(r.j).includes('"correct"') && r.j.questions.every((q) => q.o.length === 4), 'screening questions served without answers');
