@@ -141,15 +141,48 @@
       var svg = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + n[3] + '"/></svg>';
       var b = el('button', { type: 'button', class: 'nv', 'data-v': n[0], onclick: function () { go(n[0]); closeNav(); } }); b.innerHTML = svg; b.appendChild(el('span', { text: n[1] })); b.appendChild(el('span', { class: 'dot', hidden: true })); menu.appendChild(b);
     });
-    refreshDash(); clearInterval(pollT); pollT = setInterval(refreshDash, 30000);
+    refreshDash(); clearInterval(pollT); pollT = setInterval(refreshDash, 12000);
     route();
   }
   function refreshDash() {
     api('GET', '/staff/dashboard?since=' + dayStart(0) + '&tz=' + (-new Date().getTimezoneOffset()), undefined, { quiet: true }).then(function (d) {
-      DASH = d; LAB.dash = d;
+      DASH = d; LAB.dash = d; alertCheck(d.neworder);
       var n = { bookings: d.bookings || 0, inbox: d.inbox.tickets + d.inbox.chats + d.inbox.members, stock: d.stock ? d.stock.low : 0, orders: 0, visits: d.visits ? d.visits.unassigned + d.visits.sos : 0 };
       $$('#menu .nv').forEach(function (b) { var c = n[b.getAttribute('data-v')], dot = $('.dot', b); if (dot) { dot.hidden = !c; dot.textContent = c || ''; } });
     }).catch(function () { });
+  }
+  /* New-order alert for the technician: a short buzzer + a desktop notification while the lab console is open in a browser tab */
+  var ALERT_KEY = 'trin.lab.alert', lastNew = null;
+  function alertOn() { try { return localStorage.getItem(ALERT_KEY) !== 'off'; } catch (e) { return true; } }
+  function alertWanted() { return ME && ME.role === 'technician'; }
+  function buzz() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext, c = new AC(), t = c.currentTime;
+      [0, 0.28, 0.56].forEach(function (d) { var o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = 880; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.25, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.2); o.start(t + d); o.stop(t + d + 0.22); });
+      setTimeout(function () { try { c.close(); } catch (e) { } }, 1500);
+    } catch (e) { }
+  }
+  function alertCheck(n) {
+    var first = lastNew === null; if (first) lastNew = 0; if (!n) return; var seen = -1; try { var sv = localStorage.getItem('trin.lab.seenOrder'); if (sv !== null) seen = parseInt(sv, 10) || 0; } catch (e) { }
+    if (first && seen < 0) { lastNew = n.created; try { localStorage.setItem('trin.lab.seenOrder', String(n.created)); } catch (e) { } return; }   // very first run on this computer: do not alert for old orders
+    if (n.created <= Math.max(seen, lastNew)) return; lastNew = n.created; try { localStorage.setItem('trin.lab.seenOrder', String(n.created)); } catch (e) { }
+    if (!alertWanted() || !alertOn()) return; buzz();
+    var msg = n.name + ' (' + n.code + '), ' + n.tests + ' test' + (n.tests === 1 ? '' : 's') + ', created by ' + n.by;
+    try { if (window.Notification && Notification.permission === 'granted') { var nt = new Notification('New order', { body: msg, icon: 'icon.png', tag: 'trin-order', renotify: true }); nt.onclick = function () { window.focus(); go('orders'); nt.close(); }; } } catch (e) { }
+    toast('New order: ' + msg);
+  }
+  function alertBtn() {
+    var h = $('#topact'); if (!h || !alertWanted()) return; var b = $('#alertbtn'); if (b) b.remove();
+    function label() { return alertOn() && window.Notification && Notification.permission === 'granted' ? 'Order alerts: ON' : (alertOn() ? 'Turn on order alerts' : 'Order alerts: OFF'); }
+    b = el('button', { type: 'button', id: 'alertbtn', class: 'btn sm ghost', text: label(), title: 'Buzzer and desktop notification when reception creates a new order' });
+    b.onclick = function () {
+      var on = alertOn() && window.Notification && Notification.permission === 'granted';
+      if (on) { try { localStorage.setItem(ALERT_KEY, 'off'); } catch (e) { } b.textContent = label(); toast('Order alerts turned off'); return; }
+      try { localStorage.setItem(ALERT_KEY, 'on'); } catch (e) { }
+      buzz(); if (!window.Notification) { toast('This browser does not support desktop notifications. The buzzer will still sound.'); b.textContent = 'Order alerts: ON (sound only)'; return; }
+      Notification.requestPermission().then(function () { b.textContent = label(); toast(Notification.permission === 'granted' ? 'Order alerts are on' : 'Allow notifications in the browser to get desktop alerts. The buzzer will still sound.'); });
+    };
+    h.appendChild(b);
   }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   LAB.refreshDash = refreshDash;
@@ -166,7 +199,7 @@
     var nv = NAV.filter(function (n) { return n[0] === view; })[0];
     if (!LAB.views[view] || (nv && nv[2] && !can(nv[2]))) { view = can('view') ? 'dash' : (can('crm') ? 'crm' : 'acct'); arg = ''; }
     $$('#menu .nv').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === (view === 'order' ? 'orders' : view)); });
-    $('#vt').textContent = TITLES[view] || view; $('#topact').textContent = '';
+    $('#vt').textContent = TITLES[view] || view; $('#topact').textContent = ''; alertBtn();
     var page = $('#page'); page.textContent = ''; page.appendChild(el('p', { class: 'empty', text: 'Loading...' }));
     var holder = el('div'); LAB.views[view](holder, arg, function () { page.textContent = ''; page.appendChild(holder); });
     document.title = (TITLES[view] || 'Lab') + ' | Trinetri Lab Console';

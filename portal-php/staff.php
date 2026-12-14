@@ -552,6 +552,7 @@ function staff($path, $m) {
       'dues' => ['orders' => $c('SELECT COUNT(*) AS n FROM orders WHERE amount>paid'), 'amount' => $c('SELECT COALESCE(SUM(amount-paid),0) AS n FROM orders WHERE amount>paid')],
       'stock' => ['low' => $c('SELECT COUNT(*) AS n FROM stock_items WHERE active=1 AND qty<=min_qty')],
       'inbox' => ['tickets' => $c("SELECT COUNT(*) AS n FROM tickets WHERE status='open'"), 'chats' => $unread, 'members' => $reqs],
+      'neworder' => (function () { $o = one("SELECT code, name, tests, created, created_by FROM orders WHERE created_by IS NOT NULL AND created_by<>'' AND (parent_code IS NULL OR parent_code='') ORDER BY created DESC LIMIT 1"); if (!$o) return null; $ts = json_decode($o['tests'], true) ?: []; return ['code' => $o['code'], 'name' => (string)$o['name'], 'tests' => count($ts), 'by' => (string)$o['created_by'], 'created' => (int)$o['created']]; })(),
       'bookings' => $c("SELECT COUNT(*) AS n FROM bookings WHERE status='new'"),
       'visits' => ['unassigned' => $c("SELECT COUNT(*) AS n FROM orders WHERE kind='home' AND status='booked' AND (ph_id IS NULL OR ph_id='')"), 'sos' => $c('SELECT COUNT(*) AS n FROM sos WHERE ack_at IS NULL')]]);
   }
