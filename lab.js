@@ -153,8 +153,8 @@
   }
   /* New-order alert for the technician: a short buzzer + a desktop notification while the lab console is open in a browser tab */
   var ALERT_KEY = 'trin.lab.alert', lastNew = null;
-  function alertOn() { try { return localStorage.getItem(ALERT_KEY) !== 'off'; } catch (e) { return true; } }
-  function alertWanted() { return ME && ME.role === 'technician'; }
+  function alertOn() { var v = null; try { v = localStorage.getItem(ALERT_KEY); } catch (e) { } return ME && ME.role === 'technician' ? v !== 'off' : v === 'on'; }
+  function alertWanted() { return ME && (ME.role === 'technician' || ME.role === 'admin'); }
   function buzz() {
     try {
       var AC = window.AudioContext || window.webkitAudioContext, c = new AC(), t = c.currentTime;
