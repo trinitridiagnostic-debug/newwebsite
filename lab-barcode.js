@@ -55,12 +55,12 @@
   }
   L.views.barcodes = function (page, _a, done) {
     var cnt = el('input', { type: 'number', min: 1, max: 500, value: 24, style: 'width:110px' }), mode = el('select', null, [el('option', { value: 'roll', text: 'Label printer, one label at a time (TSC TE244)' }), el('option', { value: 'sheet', text: 'A4 sheet (many labels per page)' })]),
-      SIZES = [['50x30', '50 x 30 mm (landscape)'], ['50x25', '50 x 25 mm (landscape)'], ['38x25', '38 x 25 mm (landscape)'], ['40x30', '40 x 30 mm (landscape)'], ['36x56', '36 x 56 mm (portrait, like the sample)'], ['custom', 'Custom size...']],
+      SIZES = [['50x25', '50 x 25 mm (landscape)'], ['50x30', '50 x 30 mm (landscape)'], ['38x25', '38 x 25 mm (landscape)'], ['40x30', '40 x 30 mm (landscape)'], ['36x56', '36 x 56 mm (portrait, like the sample)'], ['custom', 'Custom size...']],
       size = el('select', null, SIZES.map(function (x) { return el('option', { value: x[0], text: x[1] }); })), cw = el('input', { type: 'number', min: 20, max: 108, value: 50, style: 'width:80px' }), ch = el('input', { type: 'number', min: 15, max: 200, value: 30, style: 'width:80px' }), cust = el('div', 'form2', [fld('Width (mm)', cw), fld('Height (mm)', ch)]),
       boxC = el('input', { type: 'checkbox', checked: true }), ms = el('span', 'msg'), prev = el('div', 'bc-prev'), hist = el('div');
-    try { var sv = localStorage.getItem('trin.lab.bcsize'); if (sv) size.value = sv; } catch (e) { }
+    try { var sv = localStorage.getItem('trin.lab.bcsize2'); if (sv) size.value = sv; } catch (e) { }
     function opts() { var v = size.value, w, h; if (v === 'custom') { w = Math.max(20, Math.min(108, parseFloat(cw.value) || 50)); h = Math.max(15, Math.min(200, parseFloat(ch.value) || 30)); } else { w = parseInt(v.split('x')[0], 10); h = parseInt(v.split('x')[1], 10); } return { mode: mode.value, box: boxC.checked, w: w, h: h }; }
-    function sizeChanged() { cust.hidden = size.value !== 'custom'; try { localStorage.setItem('trin.lab.bcsize', size.value); } catch (e) { } showPrev(prevCodes); }
+    function sizeChanged() { cust.hidden = size.value !== 'custom'; try { localStorage.setItem('trin.lab.bcsize2', size.value); } catch (e) { } showPrev(prevCodes); }
     var prevCodes = ['TR102621', 'TR560318'];
     function showPrev(codes) { prevCodes = codes; prev.textContent = ''; lib().then(function () { codes.slice(0, 6).forEach(function (c) { prev.appendChild(label(c, opts())); }); if (codes.length > 6) prev.appendChild(el('p', { class: 'note', text: '+ ' + (codes.length - 6) + ' more labels' })); }).catch(function (e) { say(ms, e.message, 'err'); }); }
     function loadHist() {
