@@ -336,6 +336,7 @@
       if (can('billing') && o.kind === 'home') tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: o.kind === 'home' ? 'New PIN (auto-sent on WhatsApp)' : 'New PIN', onclick: function () { api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/pin').then(function (r) { pinModal(r.order, r.pin, r.pin_sent, r.pin_error); }).catch(function (e) { toast(e.message); }); } }));
       tools.appendChild(el('a', { class: 'btn sm ghost', href: 'https://wa.me/91' + o.mobile, target: '_blank', rel: 'noopener', text: 'WhatsApp patient' }));
       if (can('billing')) tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: 'Edit patient details', onclick: function () { editModal(o); } }));
+      if (can('edit_tests') && o.status !== 'completed' && o.res_status !== 'approved') tools.appendChild(el('button', { type: 'button', class: 'btn sm', text: 'Add / edit tests', onclick: function () { testsModal(o); } }));
       page.appendChild(el('div', 'card', [el('div', 'row', [el('h2', { text: o.code, style: 'margin:0' }), badge(o.status), resBadge(o)]),
         el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + o.age + ' yrs' : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
         el('p', { class: 'upd', text: 'Created ' + fdt(o.created) + (o.created_by ? ' by ' + o.created_by : '') + (o.notes ? ' · Note: ' + o.notes : '') }), tools]));
@@ -376,6 +377,27 @@
     function pinModal(o, pin, sent, perr) {
       modal('New report PIN', el('div', null, [el('p', { text: (o.kind !== 'home' ? 'Give this PIN to ' + o.name + '. ' : sent ? 'The new PIN has been sent to ' + o.name + ' on WhatsApp. ' : 'It could NOT be sent on WhatsApp. ' + (perr || '') + ' Give this PIN to ' + o.name + '. ') + 'The old PIN stops working. It will not be shown again.' }), el('div', { class: 'pin', text: pin })]), [
         { text: 'Print receipt', cls: 'ghost', keep: true, fn: function () { LAB.receipt(o, pin); } }].concat(o.kind === 'home' ? [] : [{ text: 'Send on WhatsApp', keep: true, fn: function () { window.open(LAB.waLink(o, pin), '_blank'); } }]).concat([{ text: 'Done', cls: 'ghost' }]));
+    }
+    function testsModal(o) {
+      var rm = {}, add = [], q = el('input', { type: 'search', placeholder: 'Search tests or packages to add', autocomplete: 'off' }), res = el('div'), cur = el('div'), tot = el('p', 'note'), ms = el('span', 'msg');
+      function sum() { var t = 0; (o.tests || []).forEach(function (x, i) { if (!rm[i]) t += x.price; }); add.forEach(function (x) { t += x.price; }); return t; }
+      function draw() {
+        cur.textContent = '';
+        (o.tests || []).forEach(function (t, i) { if (rm[i]) return; cur.appendChild(el('div', 'row', [el('span', { text: t.name }), el('b', { text: inr(t.price) }), el('button', { type: 'button', class: 'btn sm ghost', text: 'Remove', onclick: function () { rm[i] = 1; draw(); } })])); });
+        add.forEach(function (t, i) { cur.appendChild(el('div', 'row', [el('span', { text: t.name + '  (new)' }), el('b', { text: inr(t.price) }), el('button', { type: 'button', class: 'btn sm ghost', text: 'Remove', onclick: function () { add.splice(i, 1); draw(); } })])); });
+        var sub = sum(), disc = Math.min(o.discount || 0, sub); tot.textContent = 'Total after changes: ' + inr(sub - disc) + (disc ? ' (discount ' + inr(disc) + ' kept)' : '') + '. Already paid: ' + inr(o.paid || 0) + '.';
+      }
+      function find() {
+        res.textContent = ''; var terms = q.value.toLowerCase().split(/\s+/).filter(Boolean); if (!terms.length) return; var n = 0, have = {}; (o.tests || []).forEach(function (t, i) { if (!rm[i] && t.key) have[t.key] = 1; }); add.forEach(function (t) { have[t.key] = 1; });
+        (LAB.catalog || []).forEach(function (t) { if (n >= 20 || have[t.key] || !terms.every(function (w) { return (t.name + ' ' + t.key).toLowerCase().indexOf(w) >= 0; })) return; n++;
+          res.appendChild(el('button', { type: 'button', class: 'btn sm ghost', style: 'display:flex;justify-content:space-between;width:100%;margin:3px 0', onclick: function () { add.push(t); q.value = ''; res.textContent = ''; draw(); } }, [el('span', { text: t.name }), el('b', { text: inr(t.price) })])); });
+        if (!n) res.appendChild(el('p', { class: 'note', text: 'No matching test.' }));
+      }
+      q.addEventListener('input', find); draw();
+      modal('Add / edit tests - ' + o.code, el('div', null, [el('p', { class: 'note', text: 'Remove a test, or search and add a new one. Prices of added tests come from the price list.' }), cur, tot, fld('Add test', q, 'full'), res, ms]), [{ text: 'Cancel', cls: 'ghost' }, { text: 'Save changes', keep: true, fn: function (close) {
+        var rr = []; Object.keys(rm).forEach(function (i) { rr.push(Number(i)); }); if (!rr.length && !add.length) { close(); return; } say(ms, 'Saving...', 'info');
+        api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/tests', { remove: rr, add: add.map(function (t) { return t.key; }) }).then(function () { close(); toast('Tests updated'); load(); }).catch(function (e) { say(ms, e.message, 'err'); });
+      } }]);
     }
     function editModal(o) {
       var n = el('input', { value: o.name }), mb = el('input', { value: o.mobile, inputmode: 'tel' }), ag = el('input', { type: 'number', min: 0, max: 120, value: o.age == null ? '' : o.age }), sx = el('select', null, [['', 'Sex'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === (o.sex || '') }); }));

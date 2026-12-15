@@ -352,6 +352,33 @@
       m.appendChild(el('div', 'btns', [el('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: close }), save])); bg.appendChild(m); bg.addEventListener('click', function (e) { if (e.target === bg) close(); }); document.body.appendChild(bg); nm.focus();
     });
   }
+  function editTests(o, after) {
+    loadCatalog(function (cat) {
+      var rm = {}, add = [], bg = el('div', 'modalbg'), m = el('div', 'modal bmodal'), msg = el('p', 'msg'), cur = el('div', 'bsel'), res = el('div', 'bres'), tot = el('div', 'btot');
+      var q = el('input', { type: 'search', placeholder: 'Search tests or packages to add', autocomplete: 'off' }), items = o.test_items || (o.tests || []).map(function (n) { return { name: n, price: 0 }; });
+      function drawCur() {
+        cur.textContent = ''; var t = 0;
+        items.forEach(function (x, i) { if (rm[i]) return; t += x.price; cur.appendChild(el('span', 'chip', [window.TVIAL && TVIAL.node ? TVIAL.node(x.name, 18) : '', x.name + ' - ₹' + x.price, el('button', { type: 'button', 'aria-label': 'Remove', text: '×', onclick: function () { rm[i] = 1; drawCur(); } })])); });
+        add.forEach(function (x, i) { t += x.price; cur.appendChild(el('span', 'chip new', [window.TVIAL && TVIAL.node ? TVIAL.node(x.name, 18) : '', x.name + ' - ₹' + x.price + ' (new)', el('button', { type: 'button', 'aria-label': 'Remove', text: '×', onclick: function () { add.splice(i, 1); drawCur(); } })])); });
+        tot.textContent = 'Total: ₹' + t;
+      }
+      function search() {
+        res.textContent = ''; var terms = q.value.toLowerCase().split(/\s+/).filter(Boolean); if (!terms.length) return; var n = 0;
+        for (var i = 0; i < cat.length && n < 25; i++) { var t = cat[i], hay = (t.name + ' ' + t.key).toLowerCase(); if (terms.every(function (w) { return hay.indexOf(w) >= 0; }) && !add.some(function (x) { return x.key === t.key; }) && !items.some(function (x, k) { return !rm[k] && x.name === t.name; })) {
+          n++; (function (t) { res.appendChild(el('button', { type: 'button', class: 'bopt', onclick: function () { add.push(t); q.value = ''; drawCur(); search(); } }, [el('span', { text: t.name }), el('b', { text: '₹' + t.price })])); })(t); } }
+        if (!n) res.appendChild(el('div', 'meta', ['No matching test.']));
+      }
+      q.addEventListener('input', search); drawCur();
+      function close() { bg.remove(); }
+      var save = el('button', { type: 'button', class: 'btn pri', text: 'Save tests', onclick: function () {
+        var rr = []; Object.keys(rm).forEach(function (i) { rr.push(Number(i)); }); if (!rr.length && !add.length) { close(); return; }
+        save.disabled = true; say(msg, 'Saving...', '');
+        api('POST', '/staff/phleb/orders/' + encodeURIComponent(o.code) + '/tests', { remove: rr, add: add.map(function (t) { return t.key; }) }).then(function (r) { close(); toast('Tests updated'); after(r.order); }).catch(function (e) { save.disabled = false; say(msg, e.message, 'err'); });
+      } });
+      m.appendChild(el('h3', { text: 'Add / Edit Tests' })); m.appendChild(el('div', 'meta', [o.name + ' (' + o.code + ')'])); m.appendChild(cur); m.appendChild(tot); m.appendChild(q); m.appendChild(res); m.appendChild(msg);
+      m.appendChild(el('div', 'btns', [el('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: close }), save])); bg.appendChild(m); bg.addEventListener('click', function (e) { if (e.target === bg) close(); }); document.body.appendChild(bg);
+    });
+  }
   V.order = function (page, code) {
     header('Visit Order', '#orders'); var box = el('div'); page.appendChild(box);
     function act(a, label) { return function () { var btn = this; btn.disabled = true; api('POST', '/staff/phleb/orders/' + encodeURIComponent(code) + '/' + a).then(function (r) { toast(label); if (a === 'release') location.hash = r.order.parent ? '#order/' + encodeURIComponent(r.order.parent) : '#orders'; else if (a === 'collected' && r.order.parent) location.hash = '#order/' + encodeURIComponent(r.order.parent); else draw(r.order); }).catch(function (e) { btn.disabled = false; toast(e.message); }); }; }
@@ -362,6 +389,7 @@
       dt.appendChild(el('div', 'row', [el('div', 'grow', [el('div', 'nm', [o.name]), el('div', 'id', [o.code]), el('div', 'meta', [when(o)]), el('div', 'meta', [(o.bene && o.bene.length ? (o.bene.length + 1) + ' Beneficiaries - this one' : o.parent ? 'Beneficiary of ' + o.parent : '1 Beneficiary') + (o.age != null ? ' - ' + o.age + ' yrs' : '') + (o.sex ? ' - ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex] || '') : '')])]),
         el('a', { class: 'call', href: 'tel:+91' + o.mobile, 'aria-label': 'Call patient' }, [el('span', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON.call + '</svg>' })])]));
       dt.appendChild(el('button', { type: 'button', class: 'link', text: 'Tests (' + o.tests.length + ') - tap to hide', onclick: function () { tests.hidden = !tests.hidden; } })); dt.appendChild(tests);
+      if (o.ph_status === 'assigned' || o.ph_status === 'accepted' || o.ph_status === 'started') dt.appendChild(el('button', { type: 'button', class: 'btn', style: 'width:100%;margin:6px 0', text: '+ Add / Edit Tests', onclick: function () { editTests(o, function (n) { draw(n); }); } }));
       dt.appendChild(el('button', { type: 'button', class: 'link', text: o.fasting ? 'Check Fasting' : 'Fasting info', onclick: function () { fast.hidden = !fast.hidden; } })); dt.appendChild(fast);
       dt.appendChild(el('div', 'addr', [o.addr || 'Address not given. Call the patient.']));
       if (o.addr) dt.appendChild(el('a', { class: 'link', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(o.addr), target: '_blank', rel: 'noopener', text: 'Open in Maps' }));

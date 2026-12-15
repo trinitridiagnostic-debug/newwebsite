@@ -245,6 +245,17 @@ try {
     const hb = await call('POST', '/staff/orders', { token: REC, body: { name: 'Family Head', mobile: '9822222222', kind: 'home', address: 'Betageri', slot: Date.now() + 3600000, tests: [{ name: 'CBC', price: 300 }] } });
     const pc = hb.j.order.code; await call('POST', `/staff/orders/${pc}/assign`, { token: A, body: { phleb: (await call('GET', '/staff/phlebotomists', { token: A })).j.phlebotomists.find((x) => x.username === 'ph1').id } });
     await call('POST', `/staff/phleb/orders/${pc}/accept`, { token: PH1 }); await call('POST', `/staff/phleb/orders/${pc}/start`, { token: PH1 });
+    { /* add / remove tests */
+      let tr = await call('POST', `/staff/phleb/orders/${pc}/tests`, { token: PH1, body: { add: ['T:L001', 'T:L213'], price: 1 } });
+      ok(tr.s === 200 && tr.j.order.tests.length === 3 && tr.j.order.amount === 300 + (await call('GET', `/staff/orders/${pc}`, { token: A })).j.order.tests.slice(1).reduce((a, t) => a + t.price, 0), 'phlebotomist adds tests, prices come from the price list');
+      ok((await call('POST', `/staff/phleb/orders/${pc}/tests`, { token: PH1, body: { add: ['T:NOPE'] } })).s === 400, 'unknown test refused');
+      ok((await call('POST', `/staff/phleb/orders/${pc}/tests`, { token: PH2, body: { add: ['T:L001'] } })).s === 404, 'other phlebotomist cannot edit tests');
+      tr = await call('POST', `/staff/phleb/orders/${pc}/tests`, { token: PH1, body: { remove: [0, 1, 2] } }); ok(tr.s === 400, 'cannot remove every test');
+      tr = await call('POST', `/staff/phleb/orders/${pc}/tests`, { token: PH1, body: { remove: [1] } }); ok(tr.s === 200 && tr.j.order.tests.length === 2 && tr.j.order.test_items.length === 2, 'phlebotomist removes a test');
+      ok((await call('POST', `/staff/orders/${pc}/tests`, { token: TECH, body: { add: ['T:L001'] } })).j.order.tests.length === 3, 'technician adds a test');
+      ok((await call('POST', `/staff/orders/${pc}/tests`, { token: TECH, body: { remove: [2] } })).j.order.tests.length === 2, 'technician removes a test');
+      ok((await call('POST', `/staff/orders/${pc}/tests`, { token: PH1, body: { add: ['T:L001'] } })).s === 403, 'phlebotomist cannot use the lab route');
+    }
     ok((await call('POST', `/staff/phleb/orders/${pc}/beneficiary`, { token: PH1, body: { name: 'Child One', age: 8, sex: 'M', tests: ['T:L001'] } })).s === 400, 'beneficiary needs the PIN verified first');
     await call('POST', `/staff/phleb/orders/${pc}/verifypin`, { token: PH1, body: { pin: hb.j.pin } });
     ok((await call('POST', `/staff/phleb/orders/${pc}/beneficiary`, { token: PH1, body: { name: 'C', age: 8, sex: 'M', tests: ['T:L001'] } })).s === 400, 'beneficiary name needed');

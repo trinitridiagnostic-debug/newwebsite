@@ -3,9 +3,9 @@
    Staff log in with username + password and get a token. What each person may do depends on their role. */
 
 const ROLE_CAN = [
-  'admin'      => ['view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
-  'reception'  => ['view', 'billing', 'status', 'members', 'assign'],
-  'technician' => ['view', 'status', 'results', 'stock', 'assign', 'dispatch'],
+  'admin'      => ['edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
+  'reception'  => ['view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
+  'technician' => ['view', 'status', 'results', 'stock', 'assign', 'dispatch', 'edit_tests'],
   'telecaller' => ['crm', 'crm_add'],
   'marketing'  => ['crm', 'crm_add', 'crm_import', 'crm_all'],
   'teamlead'   => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_team', 'crm_staff'],
@@ -360,6 +360,7 @@ function staff($path, $m) {
     $o = sOrder($r[1]); $act = isset($r[2]) ? $r[2] : '';
     if ($act === '' && $m === 'GET') out(['order' => sView($o)]);
     if ($act === 'update' && $m === 'POST') updateOrder($s, $o);
+    if ($act === 'tests' && $m === 'POST') { need($s, 'edit_tests'); require_once __DIR__ . '/bene.php'; out(['order' => sView(testsEdit($o, body()))]); }
     if ($act === 'results' && $m === 'POST') saveResults($s, $o);
     if ($act === 'status' && $m === 'POST') {
       need($s, 'status'); $st = strtolower(clean(field(body(), 'status'), 20));

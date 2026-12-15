@@ -13,7 +13,7 @@ function phView($o) {
   $tests = json_decode($o['tests'], true) ?: [];
   return ['code' => $o['code'], 'name' => $o['name'], 'mobile' => $o['mobile'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'sex' => $o['sex'],
     'addr' => (string)($o['addr'] ?? ''), 'slot_at' => $o['slot_at'] === null ? null : (int)$o['slot_at'], 'slot_mins' => (int)($o['slot_mins'] ?: 20),
-    'tests' => array_column($tests, 'name'), 'fasting' => phFasting($tests), 'due' => max(0, (int)$o['amount'] - (int)$o['paid']), 'amount' => (int)$o['amount'], 'paid' => (int)$o['paid'], 'pay_mode' => $o['pay_mode'], 'notes' => (string)$o['notes'],
+    'tests' => array_column($tests, 'name'), 'test_items' => array_map(function ($t) { return ['name' => $t['name'], 'price' => (int)$t['price']]; }, $tests), 'fasting' => phFasting($tests), 'due' => max(0, (int)$o['amount'] - (int)$o['paid']), 'amount' => (int)$o['amount'], 'paid' => (int)$o['paid'], 'pay_mode' => $o['pay_mode'], 'notes' => (string)$o['notes'],
     'parent' => (string)($o['parent_code'] ?? ''), 'bene' => array_map(function ($c) { return ['code' => $c['code'], 'name' => $c['name'], 'age' => $c['age'] === null ? null : (int)$c['age'], 'sex' => $c['sex'], 'ph_status' => $c['ph_status'], 'amount' => (int)$c['amount'], 'due' => max(0, (int)$c['amount'] - (int)$c['paid'])]; }, empty($o['parent_code']) ? all('SELECT * FROM orders WHERE parent_code=? ORDER BY created', [$o['code']]) : []), 'ph_id' => $o['ph_id'], 'pin_ok' => (int)($o['ph_pin_ok'] ?? 0) === 1, 'sample_ok' => ($o['sample_ok'] ?? null) === null ? null : (int)$o['sample_ok'], 'ph_status' => $o['ph_status'], 'ph_at' => $o['ph_at'] === null ? null : (int)$o['ph_at'], 'status' => $o['status'], 'created' => (int)$o['created']];
 }
 /* address + visit time on an order (called after create/update when the form sent them) */
@@ -76,6 +76,12 @@ function phlebRoutes($path, $m, $s) {
       elseif ($scope === 'served') $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_id=? AND ph_status='collected' ORDER BY ph_at DESC LIMIT 100", [$me]);
       else $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_id=? AND ph_status IN ('assigned','accepted','started') ORDER BY COALESCE(slot_at, created) ASC LIMIT 100", [$me]);
       out(['orders' => array_map('phView', $rows)]);
+    }
+    if ($m === 'POST' && preg_match('#^/staff/phleb/orders/([^/]+)/tests$#', $path, $r)) {   /* add or remove tests at the patient's door */
+      $o = one("SELECT * FROM orders WHERE code=? AND kind='home'", [rawurldecode($r[1])]);
+      if (!$o || $o['ph_id'] !== $me) throw new HttpErr(404, 'Visit not found.');
+      if (!in_array($o['ph_status'], ['assigned', 'accepted', 'started'], true)) throw bad('Tests can only be changed before the sample is collected.');
+      out(['order' => phView(testsEdit($o, body()))]);
     }
     if ($m === 'POST' && preg_match('#^/staff/phleb/orders/([^/]+)/beneficiary$#', $path, $r)) {
       $o = one("SELECT * FROM orders WHERE code=? AND kind='home'", [rawurldecode($r[1])]);
