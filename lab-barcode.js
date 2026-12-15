@@ -13,7 +13,7 @@
     window.JsBarcode(svg, code, { format: 'CODE128', displayValue: false, margin: 0, width: 2, height: 60 }); svg.setAttribute('preserveAspectRatio', 'none');
     return el('div', 'bc-label', [
       el('div', 'bc-bcw', [el('div', 'bc-rot', [svg])]), el('div', 'bc-txt', [code]),
-      el('img', { class: 'bc-logo', src: 'icon.png', alt: '' }), el('div', 'bc-brand', ['Trinetri']), el('div', 'bc-box')]);
+      el('div', 'bc-head', [el('img', { class: 'bc-logo', src: 'icon.png', alt: '' }), el('div', 'bc-brand', ['Trinetri'])]), el('div', 'bc-box')]);
   }
   var CSS_ID = 'bc-print-css';
   function printSheet(codes, mode) {
@@ -36,12 +36,13 @@
           function vtext(pg, txt, font, size, cx, cy, color) { var s = size * mm, tw = font.widthOfTextAtSize(txt, s); pg.drawText(txt, { x: (cx + size * 0.35) * mm, y: Y(cy) - tw / 2, size: s, font: font, color: color, rotate: P.degrees(90) }); }
           codes.forEach(function (code) {
             var pg = doc.addPage([W * mm, H * mm]), enc = {}; window.JsBarcode(enc, code, { format: 'CODE128', displayValue: false }); var bits = enc.encodings.map(function (e) { return e.data; }).join('');
-            var bx = 4, bt = 16, bw = 12, bh = 30, mod = bh / bits.length;   /* barcode stands up; the start of the code is at the bottom */
+            var bx = 8, bt = 16, bw = 16, bh = 30, mod = bh / bits.length;   /* barcode stands up; the start of the code is at the bottom */
             for (var i = 0; i < bits.length; i++) if (bits[i] === '1') { var j = i; while (j < bits.length && bits[j] === '1') j++; pg.drawRectangle({ x: bx * mm, y: Y(bt + bh) + i * mod * mm, width: bw * mm, height: (j - i) * mod * mm, color: blk, borderWidth: 0 }); i = j - 1; }
-            vtext(pg, code, fH, 4.6, 21, bt + bh / 2, ink);
-            pg.drawImage(logo, { x: 4 * mm, y: Y(4 + 10), width: 10 * 272 / 262 * mm, height: 10 * mm });
-            pg.drawText('Trinetri', { x: 16.8 * mm, y: Y(11.9), size: 8 * mm, font: fT, color: ink });
-            pg.drawRectangle({ x: 27 * mm, y: Y(bt + bh), width: 49 * mm, height: bh * mm, borderColor: ink, borderWidth: 0.5 * mm, borderRadius: 1 * mm });
+            vtext(pg, code, fH, 6, 30, bt + bh / 2, blk);
+            var bs = 7.6, bwid = fT.widthOfTextAtSize('Trinetri', bs * mm) / mm, lw = 9.5 * 272 / 262, gap = 2, x0 = (W - (lw + gap + bwid)) / 2;
+            pg.drawImage(logo, { x: x0 * mm, y: Y(3.5 + 9.5), width: lw * mm, height: 9.5 * mm });
+            pg.drawText('Trinetri', { x: (x0 + lw + gap) * mm, y: Y(3.5 + 9.5 / 2 + bs * 0.32), size: bs * mm, font: fT, color: ink });
+            pg.drawRectangle({ x: 38.4 * mm, y: Y(bt + bh) + 0.4 * mm, width: 33.2 * mm, height: (bh - 0.8) * mm, borderColor: blk, borderWidth: 0.8 * mm });
           });
           return doc.save();
         });
