@@ -358,6 +358,10 @@ try {
   ok((await call('POST', `/staff/phlebotomists/${nid}/delete`, { token: TLD })).s === 403, 'TL cannot delete a phlebotomist');
   ok((await call('GET', '/staff/orders', { token: TLD })).s === 403 && (await call('GET', '/staff/users', { token: TLD })).s === 403, 'TL cannot see lab orders or staff');
   ok((await call('GET', '/staff/me', { token: TLD })).j.staff.role === 'phleb_lead', 'TL role');
+  // ---- vial barcode labels
+  r = await call('POST', '/staff/barcodes/generate', { token: TECH, body: { count: 30 } }); ok(r.s === 201 && r.j.codes.length === 30 && new Set(r.j.codes).size === 30 && r.j.codes.every((c) => /^TR\d{6}$/.test(c)), 'technician generates 30 unique TR+6-digit barcodes');
+  const bb = r.j.batch; ok((await call('GET', '/staff/barcodes/' + bb, { token: TECH })).j.codes.length === 30 && (await call('GET', '/staff/barcodes', { token: A })).j.batches[0].count === 30, 'batch can be printed again and is listed');
+  ok((await call('POST', '/staff/barcodes/generate', { token: TECH, body: { count: 501 } })).s === 400 && (await call('POST', '/staff/barcodes/generate', { token: REC, body: { count: 5 } })).s === 403, 'limits and permission');
   // ---- referring doctors
   r = await call('GET', '/staff/refdoctors', { token: REC }); ok(r.s === 200 && r.j.doctors.length > 20 && r.j.share_pct === undefined && r.j.doctors[0].share_pct === undefined, 'doctor list is seeded from doctors.js and reception cannot see shares');
   ok((await call('POST', '/staff/refdoctors', { token: REC, body: { name: 'Dr. Test Referrer', mobile: '9845012345', speciality: 'GP', share_pct: 15 } })).s === 201, 'reception adds a doctor');
