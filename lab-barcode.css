@@ -1,13 +1,12 @@
 .bc-label{position:relative;width:80mm;height:50mm;box-sizing:border-box;border:1px solid #cfd8d8;border-radius:3mm;background:#fff;overflow:hidden;break-inside:avoid;page-break-inside:avoid;color:#1b2b4b;flex:none}
 /* barcode stands up (bars run top to bottom), the start of the code is at the bottom */
-.bc-bcw{position:absolute;left:4mm;top:7mm;width:12mm;height:36mm}
-.bc-rot{position:absolute;left:0;top:36mm;width:36mm;height:12mm;transform-origin:0 0;transform:rotate(-90deg)}.bc-rot svg{display:block;width:100%;height:100%}
-.bc-txt{position:absolute;left:18mm;top:7mm;width:6mm;height:36mm;writing-mode:vertical-rl;transform:rotate(180deg);font:700 4.6mm/1 Arial,sans-serif;letter-spacing:.3mm;display:flex;align-items:center;justify-content:center}
-.bc-logo{position:absolute;left:27mm;top:7mm;height:10mm;width:auto}
-.bc-v1,.bc-v2{position:absolute;top:19mm;height:24mm;writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;justify-content:center;white-space:nowrap}
-.bc-v1{left:27mm;width:7mm;font:800 5.6mm/1 Georgia,"Times New Roman",serif;color:#1b2b4b}
-.bc-v2{left:34.5mm;width:5mm;font:700 3.4mm/1 Arial,sans-serif;color:#e8503a;letter-spacing:.2mm}
-.bc-box{position:absolute;left:43mm;top:7mm;width:33mm;height:36mm;box-sizing:border-box;border:.5mm solid #1b2b4b;border-radius:1mm}
+/* barcode stands up (bars run top to bottom), the start of the code is at the bottom */
+.bc-bcw{position:absolute;left:4mm;top:16mm;width:12mm;height:30mm}
+.bc-rot{position:absolute;left:0;top:30mm;width:30mm;height:12mm;transform-origin:0 0;transform:rotate(-90deg)}.bc-rot svg{display:block;width:100%;height:100%}
+.bc-txt{position:absolute;left:18mm;top:16mm;width:6mm;height:30mm;writing-mode:vertical-rl;transform:rotate(180deg);font:700 4.6mm/1 Arial,sans-serif;letter-spacing:.3mm;display:flex;align-items:center;justify-content:center}
+.bc-logo{position:absolute;left:4mm;top:4mm;height:10mm;width:auto}
+.bc-brand{position:absolute;left:16.8mm;top:4mm;height:10mm;display:flex;align-items:center;font:800 8mm/1 Georgia,"Times New Roman",serif;color:#1b2b4b;white-space:nowrap}
+.bc-box{position:absolute;left:27mm;top:16mm;width:49mm;height:30mm;box-sizing:border-box;border:.5mm solid #1b2b4b;border-radius:1mm}
 .bc-prev{display:flex;gap:12px;flex-wrap:wrap}
 #bc-print{display:none}
 @media print{

@@ -13,7 +13,7 @@
     window.JsBarcode(svg, code, { format: 'CODE128', displayValue: false, margin: 0, width: 2, height: 60 }); svg.setAttribute('preserveAspectRatio', 'none');
     return el('div', 'bc-label', [
       el('div', 'bc-bcw', [el('div', 'bc-rot', [svg])]), el('div', 'bc-txt', [code]),
-      el('img', { class: 'bc-logo', src: 'icon.png', alt: '' }), el('div', 'bc-v1', ['Trinetri']), el('div', 'bc-v2', ['Diagnostics']), el('div', 'bc-box')]);
+      el('img', { class: 'bc-logo', src: 'icon.png', alt: '' }), el('div', 'bc-brand', ['Trinetri']), el('div', 'bc-box')]);
   }
   var CSS_ID = 'bc-print-css';
   function printSheet(codes, mode) {
@@ -36,12 +36,12 @@
           function vtext(pg, txt, font, size, cx, cy, color) { var s = size * mm, tw = font.widthOfTextAtSize(txt, s); pg.drawText(txt, { x: (cx + size * 0.35) * mm, y: Y(cy) - tw / 2, size: s, font: font, color: color, rotate: P.degrees(90) }); }
           codes.forEach(function (code) {
             var pg = doc.addPage([W * mm, H * mm]), enc = {}; window.JsBarcode(enc, code, { format: 'CODE128', displayValue: false }); var bits = enc.encodings.map(function (e) { return e.data; }).join('');
-            var bx = 4, bt = 7, bw = 12, bh = 36, mod = bh / bits.length;   /* barcode stands up; the start of the code is at the bottom */
+            var bx = 4, bt = 16, bw = 12, bh = 30, mod = bh / bits.length;   /* barcode stands up; the start of the code is at the bottom */
             for (var i = 0; i < bits.length; i++) if (bits[i] === '1') { var j = i; while (j < bits.length && bits[j] === '1') j++; pg.drawRectangle({ x: bx * mm, y: Y(bt + bh) + i * mod * mm, width: bw * mm, height: (j - i) * mod * mm, color: blk, borderWidth: 0 }); i = j - 1; }
             vtext(pg, code, fH, 4.6, 21, bt + bh / 2, ink);
-            pg.drawImage(logo, { x: 27 * mm, y: Y(7 + 10), width: 10 * 272 / 262 * mm, height: 10 * mm });
-            vtext(pg, 'Trinetri', fT, 5.6, 31, 19 + 12, ink); vtext(pg, 'Diagnostics', fH, 3.4, 37.5, 19 + 12, red);
-            pg.drawRectangle({ x: 43 * mm, y: Y(bt + bh), width: 33 * mm, height: bh * mm, borderColor: ink, borderWidth: 0.5 * mm });
+            pg.drawImage(logo, { x: 4 * mm, y: Y(4 + 10), width: 10 * 272 / 262 * mm, height: 10 * mm });
+            pg.drawText('Trinetri', { x: 16.8 * mm, y: Y(11.9), size: 8 * mm, font: fT, color: ink });
+            pg.drawRectangle({ x: 27 * mm, y: Y(bt + bh), width: 49 * mm, height: bh * mm, borderColor: ink, borderWidth: 0.5 * mm, borderRadius: 1 * mm });
           });
           return doc.save();
         });
@@ -67,7 +67,7 @@
       var n = parseInt(cnt.value, 10); if (!(n >= 1 && n <= 500)) { say(ms, 'Enter a number from 1 to 500.', 'err'); return; } go.disabled = true; say(ms, 'Generating...', 'info');
       api('POST', '/staff/barcodes/generate', { count: n }).then(function (r) { say(ms, n + ' unique barcodes created. Opening print...', 'ok'); lastCodes = r.codes; pdfBtn.hidden = false; showPrev(r.codes); loadHist(); return printSheet(r.codes, mode.value); }).then(function () { go.disabled = false; say(ms, '', ''); }).catch(function (e) { go.disabled = false; say(ms, e.message, 'err'); });
     } });
-    page.appendChild(el('div', 'card', [el('h2', { text: 'Vial barcode labels (80 x 50 mm)' }), el('p', { class: 'note', text: 'Each label gets a random unique code (TR + 6 digits) as a Code 128 barcode, with the Trinetri name beside it and a blank box to write the customer name. Stick it on the vial; the phlebo app and your scanner read it.' }),
+    page.appendChild(el('div', 'card', [el('h2', { text: 'Vial barcode labels (80 x 50 mm)' }), el('p', { class: 'note', text: 'Each label gets a random unique code (TR + 6 digits) as a Code 128 barcode, with the Trinetri logo and name on top and a blank box to write the customer name. Stick it on the vial; the phlebo app and your scanner read it.' }),
       el('div', 'form2', [fld('How many labels', cnt), fld('Print on', mode)]), el('div', null, [go, pdfBtn]), ms,
       el('p', { class: 'note', text: 'Printer setup (once): in the TSC TE244 printing preferences, make a Stock called 80x50 with width 80 mm and height 50 mm (labels with gaps). In the print window choose the TE244, Paper size 80x50, Margins None, Scale 100%. If a print comes out blank or cut, use the PDF button and print the PDF at Actual size.' })]));
     page.appendChild(el('h3', { class: 'rd-h', text: 'Preview' })); page.appendChild(prev); showPrev(['TR102621', 'TR560318']);
