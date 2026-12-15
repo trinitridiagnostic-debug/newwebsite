@@ -106,7 +106,7 @@ input:focus{outline:2px solid #9fb4e6;border-color:var(--blue)}
       $('rh').textContent = (auto ? 'Time is up, ' : (r.passed ? 'Well done, ' : 'Thank you, ')) + info.name.split(' ')[0]; $('rp').textContent = r.pct + '%'; $('rs').textContent = r.score + ' of ' + r.total + ' correct';
       $('rb').textContent = r.passed ? 'PASSED' : 'NOT PASSED'; $('rb').className = 'badge ' + (r.passed ? 'ok' : 'no');
       $('rt').textContent = r.passed ? 'Congratulations! You cleared the pre-screening (pass mark ' + r.pass + '%). Our team will call you on ' + info.mobile + ' for the next step.' : 'The pass mark is ' + r.pass + '%. Thank you for trying. You can contact us to know when you can attempt the test again.';
-      var wa = $('wa'); wa.hidden = false; wa.href = 'https://wa.me/919187315972?text=' + encodeURIComponent('Hi, I am ' + info.name + '. I took the phlebotomist pre-screening test and scored ' + r.pct + '%.');
+      var wa = $('wa'); wa.hidden = false; wa.href = 'https://wa.me/919632115772?text=' + encodeURIComponent('Hi, I am ' + info.name + '. I took the phlebotomist pre-screening test and scored ' + r.pct + '%.');
     }).catch(function (e) { done = false; $('next').disabled = false; $('m2').textContent = e.message; if (end - Date.now() <= 0) { show('s2'); } });
   }
 })();
