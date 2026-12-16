@@ -386,8 +386,17 @@
       /* billing */
       var trs = o.tests.map(function (t) { return el('tr', null, [el('td', null, [window.TVIAL && TVIAL.node(t.name, 30), ' ' + t.name]), el('td', 'num', inr(t.price))]); });
       var bc = el('section', 'card', [el('h2', { text: 'Billing' }), el('div', 'tbl-wrap', el('table', 'tbl', el('tbody', null, trs))),
-        el('div', 'sum', [el('span', { text: 'Sub total' }), el('b', { text: inr(o.subtotal) }), o.discount ? el('span', { text: 'Discount' }) : null, o.discount ? el('b', { text: '- ' + inr(o.discount) }) : null, el('span', 'gt', 'Total'), el('b', { class: 'gt', text: inr(o.amount) }),
+        el('div', 'sum', [el('span', { text: 'Sub total' }), el('b', { text: inr(o.subtotal) }), el('span', 'gt', 'Total'), el('b', { class: 'gt', text: inr(o.amount) }), o.discount ? el('span', { text: 'Discount' + (o.subtotal ? ' (' + Math.round(o.discount / o.subtotal * 1000) / 10 + '% off, already in total)' : '') }) : null, o.discount ? el('b', { text: '- ' + inr(o.discount) }) : null,
           el('span', { text: 'Paid' + (o.pay_mode ? ' (' + o.pay_mode + ')' : '') }), el('b', { text: inr(o.paid) }), el('span', { text: 'Balance due' }), el('b', { style: o.due > 0 ? 'color:#b3261e' : '', text: inr(o.due) })])]);
+      if (can('billing')) {
+        var maxD = Math.max(0, o.subtotal - o.paid), dA = el('input', { type: 'number', min: 0, max: maxD, value: o.discount || 0 }), dP = el('input', { type: 'number', min: 0, max: 100, step: 'any', value: o.subtotal ? Math.round((o.discount || 0) / o.subtotal * 1000) / 10 : 0 }), dMs = el('span', 'msg');
+        dA.addEventListener('input', function () { dP.value = o.subtotal ? Math.round(Math.min(maxD, Math.max(0, Number(dA.value) || 0)) / o.subtotal * 1000) / 10 : 0; });
+        dP.addEventListener('input', function () { dA.value = Math.min(maxD, Math.round(o.subtotal * Math.min(100, Math.max(0, Number(dP.value) || 0)) / 100)); });
+        function saveDisc(v) { api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/discount', { discount: v }).then(function () { toast(v ? 'Discount applied' : 'Discount removed'); LAB.refreshDash(); route(); }).catch(function (e) { say(dMs, e.message, 'err'); }); }
+        bc.appendChild(el('div', null, [el('h3', { class: 'rd-h', text: 'Discount', style: 'margin:14px 0 6px' }), el('div', 'filters', [fld('Discount amount (₹)', dA), fld('or Discount (%)', dP),
+          el('button', { type: 'button', class: 'btn sm', text: o.discount ? 'Update discount' : 'Apply discount', onclick: function () { var v = Math.max(0, Math.round(Number(dA.value) || 0)); if (v > maxD) return say(dMs, 'Maximum discount is ' + inr(maxD) + (o.paid ? ' because ' + inr(o.paid) + ' is already paid.' : '.'), 'err'); saveDisc(v); } }),
+          o.discount ? el('button', { type: 'button', class: 'btn sm ghost', text: 'Remove discount', onclick: function () { saveDisc(0); } }) : null]), dMs]));
+      }
       if (can('billing') && o.due > 0) {
         var amt = el('input', { type: 'number', min: 1, max: o.due, value: o.due }), mode = el('select', null, ['cash', 'upi', 'card'].map(function (x) { return el('option', { value: x, text: x.toUpperCase() }); }));
         bc.appendChild(el('div', 'filters', [fld('Amount received', amt), fld('Mode', mode), el('button', { type: 'button', class: 'btn sm', text: 'Collect payment', onclick: function () { api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/payment', { amount: Number(amt.value), mode: mode.value }).then(function () { toast('Payment recorded'); LAB.refreshDash(); route(); }).catch(function (e) { toast(e.message); }); } })]));

@@ -367,6 +367,11 @@ function staff($path, $m) {
     $o = sOrder($r[1]); $act = isset($r[2]) ? $r[2] : '';
     if ($act === '' && $m === 'GET') out(['order' => sView($o)]);
     if ($act === 'update' && $m === 'POST') updateOrder($s, $o);
+    if ($act === 'discount' && $m === 'POST') {
+      need($s, 'billing'); $b = body(); $tests = json_decode($o['tests'], true) ?: []; $sub = (int)array_sum(array_column($tests, 'price')); $disc = max(0, min($sub, money($b, 'discount')));
+      if ($sub - $disc < (int)$o['paid']) throw bad('The patient has already paid Rs. ' . (int)$o['paid'] . ', so the discount can be at most Rs. ' . max(0, $sub - (int)$o['paid']) . '.');
+      q('UPDATE orders SET discount=?, amount=? WHERE id=?', [$disc, $sub - $disc, $o['id']]); out(['order' => sView(sFresh($o['id']))]);
+    }
     if ($act === 'delete' && $m === 'POST') { need($s, 'delete_orders'); orderPurge($o); out(['ok' => true, 'deleted' => $o['code']]); }
     if ($act === 'tests' && $m === 'POST') { need($s, 'edit_tests'); require_once __DIR__ . '/bene.php'; out(['order' => sView(testsEdit($o, body()))]); }
     if ($act === 'results' && $m === 'POST') saveResults($s, $o);

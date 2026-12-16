@@ -386,6 +386,15 @@ try {
   r = await call('POST', '/public/screening', { body: { name: 'Zero Score', mobile: '9811111111', answers: {} } }); ok(r.s === 200 && r.j.score === 0 && r.j.passed === false, 'blank test fails');
   ok((await call('GET', '/staff/screening', { token: TLD })).j.results.length === 1 && (await call('GET', '/staff/screening', { token: TLD })).j.results[0].name === 'Zero Score', 'team lead sees screening results');
   ok((await call('GET', '/staff/screening')).s === 401, 'screening results need login');
+  // discount on an existing order
+  {
+    const od = (await call('POST', '/staff/orders', { token: REC, body: { name: 'Disc Pat', mobile: '9722222209', tests: [{ name: 'CBC', price: 1000 }], paid: 200 } })).j.order;
+    ok((await call('POST', `/staff/orders/${od.code}/discount`, { token: TECH, body: { discount: 100 } })).s === 403, 'technician cannot give a discount');
+    r = await call('POST', `/staff/orders/${od.code}/discount`, { token: REC, body: { discount: 100 } }); ok(r.j.order.discount === 100 && r.j.order.amount === 900 && r.j.order.due === 700, 'reception applies a discount (total 900, due 700)');
+    ok((await call('POST', `/staff/orders/${od.code}/discount`, { token: REC, body: { discount: 900 } })).s === 400, 'discount cannot go below what is already paid');
+    r = await call('POST', `/staff/orders/${od.code}/discount`, { token: REC, body: { discount: 800 } }); ok(r.j.order.amount === 200 && r.j.order.due === 0, 'maximum discount leaves exactly the paid amount');
+    r = await call('POST', `/staff/orders/${od.code}/discount`, { token: A, body: { discount: 0 } }); ok(r.j.order.discount === 0 && r.j.order.amount === 1000, 'discount removed');
+  }
   // edit / delete orders and patients
   {
     const mkO = async (nm, mob) => (await call('POST', '/staff/orders', { token: REC, body: { name: nm, mobile: mob, tests: [{ name: 'CBC', price: 300 }], paid: 100 } })).j.order;
