@@ -121,14 +121,25 @@
 
   /* ======================= PATIENTS ======================= */
   L.views.patients = function (page, _a, done) {
-    var q = el('input', { type: 'search', placeholder: 'Search by name or mobile' }), body = el('div');
+    var q = el('input', { type: 'search', placeholder: 'Search by name or mobile' }), body = el('div'), act = L.can('billing') || L.can('delete_orders');
+    function editP(p) {
+      var n = el('input', { value: p.name }), ag = el('input', { type: 'number', min: 0, max: 120, value: p.age == null ? '' : p.age }), sx = el('select', null, [['', 'Sex'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === (p.sex || '') }); })), ms = el('span', 'msg');
+      L.modal('Edit patient - ' + p.mobile, el('div', 'form2', [fld('Name', n, 'full'), fld('Age', ag), fld('Sex', sx), el('p', { class: 'note full', text: 'This updates the name, age and sex on all ' + p.orders + ' order(s) of this patient. The mobile number is the patient ID, so it cannot be changed here; to correct a mobile number, edit the order.' }), ms]), [{ text: 'Cancel', cls: 'ghost' }, { text: 'Save', keep: true, fn: function (close) {
+        L.api('POST', '/staff/patients/' + p.mobile + '/edit', { name: n.value, age: ag.value, sex: sx.value }).then(function () { close(); L.toast('Patient updated'); load(); }).catch(function (e) { L.say(ms, e.message, 'err'); });
+      } }]);
+    }
+    function delP(p) {
+      L.confirmDo('Delete patient ' + p.name + ' (' + p.mobile + ') and all ' + p.orders + ' order(s), with their vials, payments and reports? This cannot be undone.', 'Delete patient', function () {
+        return L.api('POST', '/staff/patients/' + p.mobile + '/delete', {}).then(function () { L.toast('Patient deleted'); load(); }).catch(function (e) { L.toast(e.message); });
+      });
+    }
     function load() {
       api('GET', '/staff/patients?q=' + encodeURIComponent(q.value.trim())).then(function (r) {
         body.textContent = ''; if (!r.patients.length) body.appendChild(el('p', { class: 'empty', text: 'No patients found.' }));
-        else body.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Patient', 'Mobile', 'Orders', 'Last visit', 'Billed', 'Due', 'Membership'].map(function (h, i) { return el('th', { class: i > 1 && i < 6 ? 'num' : '', text: h }); }))),
+        else body.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Patient', 'Mobile', 'Orders', 'Last visit', 'Billed', 'Due', 'Membership'].concat(act ? [''] : []).map(function (h, i) { return el('th', { class: i > 1 && i < 6 ? 'num' : '', text: h }); }))),
           el('tbody', null, r.patients.map(function (p) {
-            return el('tr', { class: 'click', tabindex: 0, onclick: function () { L.go('orders', '?q=' + p.mobile); }, onkeydown: function (e) { if (e.key === 'Enter') L.go('orders', '?q=' + p.mobile); } }, [el('td', null, [el('b', { text: p.name }), el('div', { class: 'upd', text: (p.age != null ? p.age + ' yrs ' : '') + (p.sex || '') })]), el('td', { text: p.mobile }), el('td', 'num', String(p.orders)), el('td', 'num', fdate(p.last)),
-              el('td', 'num', inr(p.billed)), el('td', 'num', p.due > 0 ? el('span', { style: 'color:#b3261e', text: inr(p.due) }) : '-'), el('td', null, p.membership ? [el('span', 'tag', p.membership.tier), ' ', badge(p.membership.status)] : '-')]);
+            return el('tr', { class: 'click', tabindex: 0, onclick: function () { L.go('orders', '?q=' + p.mobile); }, onkeydown: function (e) { if (e.target === this && e.key === 'Enter') L.go('orders', '?q=' + p.mobile); } }, [el('td', null, [el('b', { text: p.name }), el('div', { class: 'upd', text: (p.age != null ? p.age + ' yrs ' : '') + (p.sex || '') })]), el('td', { text: p.mobile }), el('td', 'num', String(p.orders)), el('td', 'num', fdate(p.last)),
+              el('td', 'num', inr(p.billed)), el('td', 'num', p.due > 0 ? el('span', { style: 'color:#b3261e', text: inr(p.due) }) : '-'), el('td', null, p.membership ? [el('span', 'tag', p.membership.tier), ' ', badge(p.membership.status)] : '-')].concat(act ? [el('td', { style: 'white-space:nowrap', onclick: function (e) { e.stopPropagation(); } }, [L.can('billing') ? el('button', { type: 'button', class: 'btn sm ghost', text: 'Edit', onclick: function (e) { e.stopPropagation(); editP(p); } }) : null, ' ', L.can('delete_orders') ? el('button', { type: 'button', class: 'btn sm danger', text: 'Delete', onclick: function (e) { e.stopPropagation(); delP(p); } }) : null])] : []));
           }))])));
         done();
       }).catch(function (e) { L.fail($('#page'), e); });

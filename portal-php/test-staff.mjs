@@ -386,6 +386,25 @@ try {
   r = await call('POST', '/public/screening', { body: { name: 'Zero Score', mobile: '9811111111', answers: {} } }); ok(r.s === 200 && r.j.score === 0 && r.j.passed === false, 'blank test fails');
   ok((await call('GET', '/staff/screening', { token: TLD })).j.results.length === 1 && (await call('GET', '/staff/screening', { token: TLD })).j.results[0].name === 'Zero Score', 'team lead sees screening results');
   ok((await call('GET', '/staff/screening')).s === 401, 'screening results need login');
+  // edit / delete orders and patients
+  {
+    const mkO = async (nm, mob) => (await call('POST', '/staff/orders', { token: REC, body: { name: nm, mobile: mob, tests: [{ name: 'CBC', price: 300 }], paid: 100 } })).j.order;
+    const o1 = await mkO('Del One', '9722222201'), o2 = await mkO('Del Two', '9722222201'), o3 = await mkO('Keep Me', '9722222203');
+    ok(o1 && o2 && o3, 'created 3 orders for delete tests');
+    ok((await call('POST', `/staff/orders/${o1.code}/delete`, { token: REC, body: {} })).s === 403, 'reception cannot delete an order');
+    ok((await call('POST', `/staff/orders/${o1.code}/delete`, { token: TECH, body: {} })).s === 403, 'technician cannot delete an order');
+    ok((await call('POST', '/staff/patients/9722222201/edit', { token: TECH, body: { name: 'Hack' } })).s === 403, 'technician cannot edit a patient');
+    r = await call('POST', '/staff/patients/9722222201/edit', { token: REC, body: { name: 'Renamed Pat', age: 41, sex: 'F' } }); ok(r.s === 200 && r.j.orders === 2, 'reception edits a patient (2 orders)');
+    r = await call('GET', `/staff/orders/${o2.code}`, { token: A }); ok(r.j.order.name === 'Renamed Pat' && r.j.order.age === 41 && r.j.order.sex === 'F', 'patient edit reached every order');
+    ok((await call('POST', '/staff/patients/9722222201/edit', { token: REC, body: { name: 'X' } })).s === 400, 'patient name too short');
+    ok((await call('POST', '/staff/patients/9000000000/edit', { token: REC, body: { name: 'Nobody Here' } })).s === 404, 'unknown patient 404');
+    ok((await call('POST', `/staff/orders/${o1.code}/delete`, { token: A, body: {} })).j.ok, 'admin deletes an order');
+    ok((await call('GET', `/staff/orders/${o1.code}`, { token: A })).s === 404, 'deleted order is gone');
+    ok((await call('POST', '/staff/patients/9722222201/delete', { token: REC, body: {} })).s === 403, 'reception cannot delete a patient');
+    r = await call('POST', '/staff/patients/9722222201/delete', { token: A, body: {} }); ok(r.j.ok && r.j.orders === 1, 'admin deletes a patient and the rest of their orders');
+    ok((await call('GET', '/staff/patients?q=9722222201', { token: A })).j.patients.length === 0, 'patient is gone from the list');
+    ok((await call('GET', `/staff/orders/${o3.code}`, { token: A })).s === 200, 'other patients are untouched');
+  }
   // deactivate
   const rec = (await call('GET', '/staff/users', { token: A })).j.users.find((u) => u.username === 'rec1');
   await call('POST', '/staff/users/' + rec.id, { token: A, body: { active: false } }); ok((await call('GET', '/staff/orders', { token: REC })).s === 401, 'deactivated staff is locked out at once');

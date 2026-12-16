@@ -262,19 +262,30 @@
 
   /* ---------- orders list ---------- */
   function resBadge(o) { return o.res_status === 'approved' ? el('span', 'tag', 'Report sent') : null; }
+  function delOrder(o) {
+    L_confirm('Delete order ' + o.code + ' (' + o.name + ', ' + inr(o.amount) + ', paid ' + inr(o.paid) + ')? The order, its sample vials, payments and report are removed for good. This cannot be undone.', 'Delete order', function () {
+      return api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/delete', {}).then(function () { toast('Order ' + o.code + ' deleted'); if (/^#order\//.test(location.hash)) go('orders'); else route(); }).catch(function (e) { toast(e.message); });
+    });
+  }
+  function L_confirm(msg, okText, fn) { modal('Please confirm', el('p', { text: msg }), [{ text: 'Cancel', cls: 'ghost' }, { text: okText, cls: 'danger', fn: fn }]); }
+  LAB.delOrder = delOrder; LAB.confirmDo = L_confirm;
   function ordersTable(list) {
     if (!list.length) return el('p', { class: 'empty', text: 'No orders found.' });
-    var tb = el('tbody');
+    var tb = el('tbody'), act = can('billing') || can('delete_orders');
     list.forEach(function (o) {
-      tb.appendChild(el('tr', { class: 'click', tabindex: 0, onclick: function () { go('order', o.code); }, onkeydown: function (e) { if (e.key === 'Enter') go('order', o.code); } }, [
+      var cells = [
         el('td', null, [el('b', { text: o.code }), el('div', { class: 'upd', text: fdt(o.created) })]),
         el('td', null, [el('div', { text: o.name }), el('div', { class: 'upd', text: o.mobile + (o.age != null ? ' · ' + o.age + (o.sex || '') : '') })]),
         el('td', 'hide-s', o.tests.map(function (t) { return t.name; }).join(', ').slice(0, 70)),
         el('td', 'num', [el('div', { text: inr(o.amount) }), o.due > 0 ? el('div', { class: 'upd', style: 'color:#b3261e', text: 'Due ' + inr(o.due) }) : el('div', { class: 'upd', text: 'Paid' })]),
-        el('td', null, [badge(o.status), ' ', resBadge(o)])
-      ]));
+        el('td', null, [badge(o.status), ' ', resBadge(o)])];
+      if (act) cells.push(el('td', { class: 'acts', style: 'white-space:nowrap', onclick: function (e) { e.stopPropagation(); } }, [
+        can('billing') ? el('button', { type: 'button', class: 'btn sm ghost', text: 'Edit', onclick: function (e) { e.stopPropagation(); editModal(o); } }) : null, ' ',
+        can('delete_orders') ? el('button', { type: 'button', class: 'btn sm danger', text: 'Delete', onclick: function (e) { e.stopPropagation(); delOrder(o); } }) : null]));
+      tb.appendChild(el('tr', { class: 'click', tabindex: 0, onclick: function () { go('order', o.code); }, onkeydown: function (e) { if (e.target === this && e.key === 'Enter') go('order', o.code); } }, cells));
     });
-    return el('div', 'tbl-wrap', [el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Order' }), el('th', { text: 'Patient' }), el('th', { class: 'hide-s', text: 'Tests' }), el('th', { class: 'num', text: 'Amount' }), el('th', { text: 'Status' })])), tb])]);
+    var heads = [el('th', { text: 'Order' }), el('th', { text: 'Patient' }), el('th', { class: 'hide-s', text: 'Tests' }), el('th', { class: 'num', text: 'Amount' }), el('th', { text: 'Status' })]; if (act) heads.push(el('th', { text: '' }));
+    return el('div', 'tbl-wrap', [el('table', 'tbl', [el('thead', null, el('tr', null, heads)), tb])]);
   }
   LAB.ordersTable = ordersTable;
   LAB.views.orders = function (page, arg, done) {
@@ -325,6 +336,20 @@
   };
 
   /* ---------- order detail ---------- */
+  function editModal(o) {
+    var n = el('input', { value: o.name }), mb = el('input', { value: o.mobile, inputmode: 'tel' }), ag = el('input', { type: 'number', min: 0, max: 120, value: o.age == null ? '' : o.age }), sx = el('select', null, [['', 'Sex'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === (o.sex || '') }); }));
+    var dcp = window.docPicker(LAB, o.ref_doctor || '', o.ref_doc_mobile || ''), kd = el('select', null, [['walk-in', 'Walk-in'], ['home', 'Home collection']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === o.kind }); })), nt = el('textarea', { text: o.notes || '' }); nt.value = o.notes || '';
+    var ms = el('span', 'msg');
+    var ad = el('textarea', { placeholder: 'Full address with landmark' }); ad.value = o.addr || ''; var vt = el('input', { type: 'datetime-local' }); vt.value = LAB.toLocalInput(o.slot_at);
+    var adF = fld('Home collection address', ad, 'full'), vtF = fld('Visit date and time', vt, 'full'); function homeShow() { adF.hidden = vtF.hidden = kd.value !== 'home'; } kd.addEventListener('change', homeShow); homeShow();
+    modal('Edit patient details', el('div', 'form2', [fld('Name', n, 'full'), fld('Mobile', mb), fld('Age', ag), fld('Sex', sx), fld('Collection', kd), adF, vtF, fld('Referred by', dcp.node, 'full'), fld('Notes', nt, 'full'), ms]), [{ text: 'Cancel', cls: 'ghost' }, {
+      text: 'Save', keep: true, fn: function (close) {
+        api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/update', { name: n.value, mobile: mb.value, age: ag.value, sex: sx.value, ref_doctor: dcp.get().name, ref_doc_mobile: dcp.get().mobile, kind: kd.value, notes: nt.value, address: kd.value === 'home' ? ad.value : '', slot: kd.value === 'home' ? LAB.fromLocalInput(vt.value) : '' }).then(function () { close(); toast('Saved'); route(); }).catch(function (e) { say(ms, e.message, 'err'); });
+      }
+    }]);
+  }
+  LAB.editOrder = editModal;
+
   var STEPS = ['booked', 'collected', 'processing', 'completed'];
   LAB.views.order = function (page, code, done) {
     function load() {
@@ -337,6 +362,7 @@
       if (can('billing') && o.kind === 'home') tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: o.kind === 'home' ? 'New PIN (auto-sent on WhatsApp)' : 'New PIN', onclick: function () { api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/pin').then(function (r) { pinModal(r.order, r.pin, r.pin_sent, r.pin_error); }).catch(function (e) { toast(e.message); }); } }));
       tools.appendChild(el('a', { class: 'btn sm ghost', href: 'https://wa.me/91' + o.mobile, target: '_blank', rel: 'noopener', text: 'WhatsApp patient' }));
       if (can('billing')) tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: 'Edit patient details', onclick: function () { editModal(o); } }));
+      if (can('delete_orders')) tools.appendChild(el('button', { type: 'button', class: 'btn sm danger', text: 'Delete order', onclick: function () { delOrder(o); } }));
       if (can('edit_tests') && o.status !== 'completed' && o.res_status !== 'approved') tools.appendChild(el('button', { type: 'button', class: 'btn sm', text: 'Add / edit tests', onclick: function () { testsModal(o); } }));
       page.appendChild(el('div', 'card', [el('div', 'row', [el('h2', { text: o.code, style: 'margin:0' }), badge(o.status), resBadge(o)]),
         el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + o.age + ' yrs' : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
@@ -399,18 +425,6 @@
         var rr = []; Object.keys(rm).forEach(function (i) { rr.push(Number(i)); }); if (!rr.length && !add.length) { close(); return; } say(ms, 'Saving...', 'info');
         api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/tests', { remove: rr, add: add.map(function (t) { return t.key; }) }).then(function () { close(); toast('Tests updated'); load(); }).catch(function (e) { say(ms, e.message, 'err'); });
       } }]);
-    }
-    function editModal(o) {
-      var n = el('input', { value: o.name }), mb = el('input', { value: o.mobile, inputmode: 'tel' }), ag = el('input', { type: 'number', min: 0, max: 120, value: o.age == null ? '' : o.age }), sx = el('select', null, [['', 'Sex'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === (o.sex || '') }); }));
-      var dcp = window.docPicker(LAB, o.ref_doctor || '', o.ref_doc_mobile || ''), kd = el('select', null, [['walk-in', 'Walk-in'], ['home', 'Home collection']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === o.kind }); })), nt = el('textarea', { text: o.notes || '' }); nt.value = o.notes || '';
-      var ms = el('span', 'msg');
-      var ad = el('textarea', { placeholder: 'Full address with landmark' }); ad.value = o.addr || ''; var vt = el('input', { type: 'datetime-local' }); vt.value = LAB.toLocalInput(o.slot_at);
-      var adF = fld('Home collection address', ad, 'full'), vtF = fld('Visit date and time', vt, 'full'); function homeShow() { adF.hidden = vtF.hidden = kd.value !== 'home'; } kd.addEventListener('change', homeShow); homeShow();
-      modal('Edit patient details', el('div', 'form2', [fld('Name', n, 'full'), fld('Mobile', mb), fld('Age', ag), fld('Sex', sx), fld('Collection', kd), adF, vtF, fld('Referred by', dcp.node, 'full'), fld('Notes', nt, 'full'), ms]), [{ text: 'Cancel', cls: 'ghost' }, {
-        text: 'Save', keep: true, fn: function (close) {
-          api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/update', { name: n.value, mobile: mb.value, age: ag.value, sex: sx.value, ref_doctor: dcp.get().name, ref_doc_mobile: dcp.get().mobile, kind: kd.value, notes: nt.value, address: kd.value === 'home' ? ad.value : '', slot: kd.value === 'home' ? LAB.fromLocalInput(vt.value) : '' }).then(function () { close(); toast('Saved'); route(); }).catch(function (e) { say(ms, e.message, 'err'); });
-        }
-      }]);
     }
     load();
   };

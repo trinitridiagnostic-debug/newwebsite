@@ -3,7 +3,7 @@
    Staff log in with username + password and get a token. What each person may do depends on their role. */
 
 const ROLE_CAN = [
-  'admin'      => ['edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
+  'admin'      => ['delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
   'reception'  => ['view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
   'technician' => ['view', 'status', 'results', 'stock', 'assign', 'dispatch', 'edit_tests'],
   'telecaller' => ['crm', 'crm_add'],
@@ -167,6 +167,12 @@ function publicBooking() {
   out(['ok' => true, 'ref' => 'BK' . str_pad((string)($row ? $row['id'] : $dup['id']), 4, '0', STR_PAD_LEFT)], 201);
 }
 
+/* remove an order and everything that hangs off it (vials, payments, customer links, report file) */
+function orderPurge($o) {
+  q('DELETE FROM vials WHERE order_id=?', [$o['id']]); q('DELETE FROM payments WHERE order_id=?', [$o['id']]); q('DELETE FROM links WHERE order_id=?', [$o['id']]);
+  if (!empty($o['report_file'])) { $f = reportPath($o); if (is_file($f)) @unlink($f); }
+  q('DELETE FROM orders WHERE id=?', [$o['id']]);
+}
 function updateOrder($s, $o) {
   need($s, 'billing');
   $b = body(30000);
@@ -361,6 +367,7 @@ function staff($path, $m) {
     $o = sOrder($r[1]); $act = isset($r[2]) ? $r[2] : '';
     if ($act === '' && $m === 'GET') out(['order' => sView($o)]);
     if ($act === 'update' && $m === 'POST') updateOrder($s, $o);
+    if ($act === 'delete' && $m === 'POST') { need($s, 'delete_orders'); orderPurge($o); out(['ok' => true, 'deleted' => $o['code']]); }
     if ($act === 'tests' && $m === 'POST') { need($s, 'edit_tests'); require_once __DIR__ . '/bene.php'; out(['order' => sView(testsEdit($o, body()))]); }
     if ($act === 'results' && $m === 'POST') saveResults($s, $o);
     if ($act === 'status' && $m === 'POST') {
@@ -500,6 +507,14 @@ function staff($path, $m) {
         'membership' => $u && $u['membership'] ? json_decode($u['membership'], true) : null];
     }
     out(['patients' => $out]);
+  }
+
+  if (preg_match('#^/staff/patients/(\d{10})/(edit|delete)$#', $path, $pr) && $m === 'POST') {
+    $mob = $pr[1]; $list = all('SELECT * FROM orders WHERE mobile=?', [$mob]); if (!$list) throw new HttpErr(404, 'Patient not found.');
+    if ($pr[2] === 'delete') { need($s, 'delete_orders'); foreach ($list as $o) orderPurge($o); out(['ok' => true, 'orders' => count($list)]); }
+    need($s, 'billing'); $b = body(); $name = clean(field($b, 'name'), 60); if (mb_strlen($name) < 2) throw bad('Enter the patient name.');
+    $age = field($b, 'age'); $age = ($age === '' || $age === null) ? null : max(0, min(120, (int)$age)); $sex = strtoupper(clean(field($b, 'sex'), 1)); if (!in_array($sex, ['M', 'F', 'O'], true)) $sex = null;
+    q('UPDATE orders SET name=?, age=?, sex=? WHERE mobile=?', [$name, $age, $sex, $mob]); out(['ok' => true, 'orders' => count($list)]);
   }
 
   /* stock */
