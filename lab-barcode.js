@@ -21,8 +21,8 @@
     var g = G, mm = function (v) { return v + 'mm'; };
     return el('div', { class: 'bc-label', style: 'width:' + mm(g.w) + ';height:' + mm(g.h) }, [
       el('div', { class: 'bc-bcw', style: 'left:' + mm(g.bc.x) + ';top:' + mm(g.bc.y) + ';width:' + mm(g.bc.w) + ';height:' + mm(g.bc.h) }, [el('div', { class: 'bc-rot', style: 'top:' + mm(g.bc.h) + ';width:' + mm(g.bc.h) + ';height:' + mm(g.bc.w) }, [svg])]),
-      el('div', { class: 'bc-txt', style: 'left:' + mm(g.tx.x) + ';top:' + mm(g.bc.y) + ';width:' + mm(g.tx.w) + ';height:' + mm(g.bc.h) + ';font-size:' + mm(g.tx.s) }, [code]),
-      el('div', { class: 'bc-head', style: 'top:' + mm(g.hd.top) + ';height:' + mm(g.hd.lh) }, [el('img', { class: 'bc-logo', style: 'height:' + mm(g.hd.lh), src: 'icon.png', alt: '' }), el('div', { class: 'bc-brand', style: 'font-size:' + mm(g.hd.bs) }, ['Trinetri'])]),
+      el('div', { class: 'bc-txt', style: 'left:' + mm(g.tx.x) + ';top:' + mm(g.bc.y) + ';width:' + mm(g.tx.w) + ';height:' + mm(g.bc.h) + ';font:700 ' + mm(g.tx.s) + '/1 Arial,sans-serif;color:#000;writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;justify-content:center' }, [code]),
+      el('div', { class: 'bc-head', style: 'position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:2mm;top:' + mm(g.hd.top) + ';height:' + mm(g.hd.lh) }, [el('img', { class: 'bc-logo', style: 'position:static;display:block;width:auto;height:' + mm(g.hd.lh), src: 'icon.png', alt: '' }), el('div', { class: 'bc-brand', style: 'position:static;height:auto;font:800 ' + mm(g.hd.bs) + '/1 Georgia,"Times New Roman",serif;color:#1b2b4b;white-space:nowrap' }, ['Trinetri'])]),
       el('div', { class: 'bc-box', style: 'left:' + mm(g.bx.x) + ';top:' + mm(g.bx.y) + ';width:' + mm(g.bx.w) + ';height:' + mm(g.bx.h) })]);
   }
   var CSS_ID = 'bc-print-css';
