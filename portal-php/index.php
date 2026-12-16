@@ -90,7 +90,7 @@ function db() {
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
   $mysql = strpos($dsn, 'mysql') === 0;
   if (!$mysql) $pdo->exec('PRAGMA busy_timeout=5000');
-  $mark = $dir . '/.schema-v28';
+  $mark = $dir . '/.schema-v29';
   if (!is_file($mark)) { migrate($pdo, $mysql); @file_put_contents($mark, '5'); }
   return $pdo;
 }
@@ -134,7 +134,7 @@ function migrate($pdo, $mysql) {
   $sql[] = "CREATE TABLE IF NOT EXISTS vials (id VARCHAR(16) PRIMARY KEY, order_id VARCHAR(32) NOT NULL, seq INT NOT NULL, vtype VARCHAR(40) NOT NULL, barcode VARCHAR(30) NOT NULL DEFAULT '', empty_file VARCHAR(80) NULL, filled_file VARCHAR(80) NULL, created BIGINT NOT NULL)$tail";
   foreach ($sql as $s) $pdo->exec($s);
   // columns added in v2 (safe to repeat: errors for existing columns are ignored)
-  $alter = ["orders ADD COLUMN age INT NULL", "orders ADD COLUMN sex VARCHAR(1) NULL", "orders ADD COLUMN ref_doctor VARCHAR(80) NULL", "orders ADD COLUMN ref_doc_mobile VARCHAR(12) NULL", "orders ADD COLUMN ph_pin_ok INT NOT NULL DEFAULT 0", "orders ADD COLUMN ph_pin_tries INT NOT NULL DEFAULT 0", "orders ADD COLUMN ph_pin_at BIGINT NULL", "staff ADD COLUMN mobile VARCHAR(12) NULL", "staff ADD COLUMN team_lead VARCHAR(32) NULL", "staff ADD COLUMN district VARCHAR(40) NULL", "staff ADD COLUMN taluka VARCHAR(40) NULL", "orders ADD COLUMN kind VARCHAR(10) NULL",
+  $alter = ["orders ADD COLUMN age INT NULL", "orders ADD COLUMN age_unit VARCHAR(1) NULL", "orders ADD COLUMN sex VARCHAR(1) NULL", "orders ADD COLUMN ref_doctor VARCHAR(80) NULL", "orders ADD COLUMN ref_doc_mobile VARCHAR(12) NULL", "orders ADD COLUMN ph_pin_ok INT NOT NULL DEFAULT 0", "orders ADD COLUMN ph_pin_tries INT NOT NULL DEFAULT 0", "orders ADD COLUMN ph_pin_at BIGINT NULL", "staff ADD COLUMN mobile VARCHAR(12) NULL", "staff ADD COLUMN team_lead VARCHAR(32) NULL", "staff ADD COLUMN district VARCHAR(40) NULL", "staff ADD COLUMN taluka VARCHAR(40) NULL", "orders ADD COLUMN kind VARCHAR(10) NULL",
     "b2b_prices ADD COLUMN mrp BIGINT NOT NULL DEFAULT 0", "orders ADD COLUMN ph_selfie VARCHAR(80) NULL", "staff ADD COLUMN pincode VARCHAR(6) NULL", "staff MODIFY pincode VARCHAR(400) NULL", "staff ADD COLUMN joined VARCHAR(10) NULL", "orders ADD COLUMN ph_empty VARCHAR(80) NULL", "orders ADD COLUMN ph_filled VARCHAR(80) NULL", "vials ADD COLUMN code4 VARCHAR(4) NULL", "orders ADD COLUMN parent_code VARCHAR(32) NULL", "orders ADD COLUMN sample_ok BIGINT NULL", "orders ADD COLUMN sample_ok_by VARCHAR(32) NULL", "orders ADD COLUMN notes TEXT NULL", "orders ADD COLUMN discount BIGINT NOT NULL DEFAULT 0", "orders ADD COLUMN paid BIGINT NOT NULL DEFAULT 0", "orders ADD COLUMN pay_mode VARCHAR(12) NULL",
     "orders ADD COLUMN results TEXT NULL", "orders ADD COLUMN res_status VARCHAR(12) NOT NULL DEFAULT 'none'", "orders ADD COLUMN approved_by VARCHAR(60) NULL", "orders ADD COLUMN approved_title VARCHAR(120) NULL",
     "orders ADD COLUMN approved_at BIGINT NULL", "ref_doctors ADD COLUMN share_type VARCHAR(5) NULL", "orders ADD COLUMN created_by VARCHAR(60) NULL", "users ADD COLUMN verified TINYINT NOT NULL DEFAULT 0", "chat_state ADD COLUMN staff_seen BIGINT NOT NULL DEFAULT 0", "orders ADD COLUMN src_file VARCHAR(80) NULL", "orders ADD COLUMN src_name VARCHAR(120) NULL", "orders ADD COLUMN src_by VARCHAR(60) NULL", "orders ADD COLUMN src_at BIGINT NULL", "orders ADD COLUMN addr VARCHAR(300) NULL", "orders ADD COLUMN slot_at BIGINT NULL", "orders ADD COLUMN slot_mins INT NULL", "orders ADD COLUMN ph_id VARCHAR(32) NULL", "orders ADD COLUMN ph_status VARCHAR(10) NULL", "orders ADD COLUMN ph_at BIGINT NULL", "orders ADD COLUMN pay_qr_id VARCHAR(40) NULL", "orders ADD COLUMN pay_qr_url VARCHAR(300) NULL", "orders ADD COLUMN pay_qr_amt BIGINT NULL", "orders ADD COLUMN pay_qr_at BIGINT NULL"];
@@ -237,6 +237,14 @@ function mineOrder($user, $code) {
   $o = one('SELECT o.* FROM orders o JOIN links l ON l.order_id=o.id WHERE l.uid=? AND o.code=?', [$user['id'], strtoupper($code)]);
   if (!$o) throw new HttpErr(404, 'Order not found.');
   return $o;
+}
+/* age can be given in days (D), months (M) or years (Y, the default) */
+function ageUnitOf($v) { $u = strtoupper(substr(trim((string)$v), 0, 1)); return in_array($u, ['D', 'M'], true) ? $u : 'Y'; }
+function ageMaxOf($u) { return $u === 'D' ? 3650 : ($u === 'M' ? 1440 : 120); }
+function ageTxt($age, $unit, $long = true) {
+  if ($age === null || $age === '') return ''; $u = ageUnitOf($unit); $n = (int)$age;
+  $w = ['D' => ['Day', 'd'], 'M' => ['Month', 'm'], 'Y' => ['Year', 'y']][$u];
+  return $long ? $n . ' ' . $w[0] . ($n === 1 ? '' : 's') : $n . $w[1];
 }
 function reportPath($o) { return cfg()['storage_dir'] . '/reports/' . basename($o['report_file']); }
 

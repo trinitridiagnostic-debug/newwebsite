@@ -73,7 +73,7 @@
         if (opt.patient && i === 0) {
         var by = top - 54, bh = 58;
         page.drawRectangle({ x: 40, y: by - bh, width: A4W - 80, height: bh, borderColor: line, borderWidth: 0.8, color: P.rgb(0.97, 0.985, 0.985) });
-        var ageSex = [o.age != null ? o.age + ' Y' : '', o.sex ? ({ M: 'Male', F: 'Female', male: 'Male', female: 'Female' }[o.sex] || o.sex) : ''].filter(Boolean).join(' / ') || '-';
+        var ageSex = [o.age != null ? (window.LAB ? LAB.ageTxt(o) : o.age + 'y') : '', o.sex ? ({ M: 'Male', F: 'Female', male: 'Male', female: 'Female' }[o.sex] || o.sex) : ''].filter(Boolean).join(' / ') || '-';
         var L = [['Patient', o.name || '-'], ['Age / Sex', ageSex], ['Referred by', o.ref_doctor || 'Self']];
         var R = [['Order ID', o.code], ['Registered', dt(o.created, true)], ['Reported', dt(opt.at || Date.now(), true)]];
         L.forEach(function (x, k) { var y = by - 16 - k * 16; page.drawText(x[0] + ':', { x: 50, y: y, size: 8.5, font: F, color: grey }); page.drawText(fitText(FB, x[1], 10, 190), { x: 112, y: y, size: 10, font: FB, color: ink }); });

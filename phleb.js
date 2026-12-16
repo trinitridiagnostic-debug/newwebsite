@@ -249,7 +249,7 @@
       stopCam(); c.textContent = '';
       c.appendChild(photoSection('empty', 'Upload EMPTY Vial Image', 'Take one photo showing all the empty vials together.'));
       if (st.empty) {
-        var age = (o.age != null ? o.age : '') + (o.sex ? '/' + String(o.sex).toLowerCase() : '');
+        var age = (o.age != null ? o.age + ({ D: 'd', M: 'm' }[o.age_unit] || 'y') : '') + (o.sex ? '/' + String(o.sex).toLowerCase() : '');
         c.appendChild(el('div', 'pname', [o.name + (age ? ' (' + age + ')' : '')]));
         var pend = editing ? st.vials.filter(function (v) { return v.id === editing; })[0] : st.vials.filter(function (v) { return !v.barcode; })[0];
         if (pend) c.appendChild(codeStep(pend));

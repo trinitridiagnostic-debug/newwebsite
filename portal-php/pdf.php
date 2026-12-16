@@ -123,7 +123,7 @@ function buildReportPdf($o, $sections, $meta) {
   $pdf = new MiniPdf(__DIR__ . '/logo.jpg');
   $times = json_decode(isset($o['times']) ? $o['times'] : '{}', true) ?: [];
   $sexTxt = ['M' => 'Male', 'F' => 'Female', 'O' => 'Other'];
-  $ageSex = trim(($o['age'] !== null && $o['age'] !== '' ? $o['age'] . ' Years' : '') . (!empty($o['sex']) ? ' / ' . ($sexTxt[$o['sex']] ?? $o['sex']) : ''), ' /');
+  $ageSex = trim(($o['age'] !== null && $o['age'] !== '' ? ageTxt($o['age'], $o['age_unit'] ?? '') : '') . (!empty($o['sex']) ? ' / ' . ($sexTxt[$o['sex']] ?? $o['sex']) : ''), ' /');
 
   $head = function ($first) use ($pdf, $teal, $gray, $ink, $red, $L, $R, $o, $meta, $times, $ageSex) {
     if ($first) {

@@ -89,7 +89,7 @@ function buildInvoicePdf($o) {
   $pdf = new MiniPdf(__DIR__ . '/logo.jpg');
   $pays = all('SELECT * FROM payments WHERE order_id=? ORDER BY created', [$o['id']]); $lastPay = $pays ? end($pays) : null;
   $due = orderDue($o); $paid = (int)$o['paid']; $total = (int)$o['amount']; $status = $paid <= 0 ? 'UNPAID' : ($due > 0 ? 'PART PAID' : 'PAID');
-  $sexTxt = ['M' => 'Male', 'F' => 'Female', 'O' => 'Other']; $ageSex = trim(($o['age'] !== null && $o['age'] !== '' ? $o['age'] . ' Years' : '') . (!empty($o['sex']) ? ' / ' . ($sexTxt[$o['sex']] ?? $o['sex']) : ''), ' /');
+  $sexTxt = ['M' => 'Male', 'F' => 'Female', 'O' => 'Other']; $ageSex = trim(($o['age'] !== null && $o['age'] !== '' ? ageTxt($o['age'], $o['age_unit'] ?? '') : '') . (!empty($o['sex']) ? ' / ' . ($sexTxt[$o['sex']] ?? $o['sex']) : ''), ' /');
   $invDate = rpt_dt($lastPay ? (int)$lastPay['created'] : (int)$o['created']);
   $mode = $lastPay ? ((strtolower($lastPay['mode']) === 'online') ? 'UPI (Razorpay)' : ucfirst($lastPay['mode'])) : ($paid > 0 ? ucfirst($o['pay_mode'] ?: 'Cash') : '-');
   $txn = $lastPay && strtolower($lastPay['mode']) === 'online' ? preg_replace('/^dr-/', '', $lastPay['ref']) : 'NA';

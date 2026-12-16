@@ -5,6 +5,13 @@
   var BASE = String((window.TRIN_PORTAL || {}).api || '').replace(/\/+$/, '');
   var TOKEN = '', ME = null, DASH = null;
   var LAB = window.LAB = { views: {}, titles: {}, plans: [] };
+  /* age in days / months / years */
+  LAB.ageTxt = function (o, long) { if (!o || o.age == null || o.age === '') return ''; var w = { D: ['day', 'd'], M: ['month', 'm'], Y: ['year', 'y'] }[o.age_unit || 'Y'] || ['year', 'y']; var n = Number(o.age); return long ? n + ' ' + w[0] + (n === 1 ? '' : 's') : n + w[1]; };
+  LAB.ageField = function (age, unit) {
+    var u = document.createElement('select'); [['Y', 'Years'], ['M', 'Months'], ['D', 'Days']].forEach(function (x) { var op = document.createElement('option'); op.value = x[0]; op.textContent = x[1]; u.appendChild(op); }); u.value = unit || 'Y'; u.setAttribute('aria-label', 'Age unit');
+    function lim() { age.max = u.value === 'D' ? 3650 : u.value === 'M' ? 1440 : 120; } lim(); u.addEventListener('change', lim);
+    var box = document.createElement('div'); box.style.cssText = 'display:flex;gap:6px'; age.style.flex = '1 1 90px'; age.style.minWidth = '0'; u.style.flex = '0 0 104px'; box.appendChild(age); box.appendChild(u); return { node: box, unit: function () { return u.value; }, set: function (v) { u.value = v || 'Y'; lim(); } };
+  };
 
   /* ---------- helpers ---------- */
   var uid = 0;
@@ -275,7 +282,7 @@
     list.forEach(function (o) {
       var cells = [
         el('td', null, [el('b', { text: o.code }), el('div', { class: 'upd', text: fdt(o.created) })]),
-        el('td', null, [el('div', { text: o.name }), el('div', { class: 'upd', text: o.mobile + (o.age != null ? ' · ' + o.age + (o.sex || '') : '') })]),
+        el('td', null, [el('div', { text: o.name }), el('div', { class: 'upd', text: o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o) + (o.sex ? ' ' + o.sex : '') : '') })]),
         el('td', 'hide-s', o.tests.map(function (t) { return t.name; }).join(', ').slice(0, 70)),
         el('td', 'num', [el('div', { text: inr(o.amount) }), o.due > 0 ? el('div', { class: 'upd', style: 'color:#b3261e', text: 'Due ' + inr(o.due) }) : el('div', { class: 'upd', text: 'Paid' })]),
         el('td', null, [badge(o.status), ' ', resBadge(o)])];
@@ -320,7 +327,7 @@
     var rows = o.tests.map(function (t) { return el('tr', null, [el('td', null, [window.TVIAL && TVIAL.node(t.name, 30), ' ' + t.name]), el('td', { class: 'r', text: inr(t.price) })]); });
     add(box, [el('h1', { text: 'TRINETRI DIAGNOSTICS' }), el('div', { text: 'K C Rani Road, 3rd Cross Rd, Gadag, Karnataka 582101' }), el('div', { text: 'Phone / WhatsApp: +91 91873 15972' }), el('hr'),
       el('table', null, [el('tr', null, [el('td', { text: 'Order ID' }), el('td', { class: 'r', text: o.code })]), el('tr', null, [el('td', { text: 'Date' }), el('td', { class: 'r', text: fdt(o.created) })]),
-        el('tr', null, [el('td', { text: 'Patient' }), el('td', { class: 'r', text: o.name + (o.age != null ? ', ' + o.age + (o.sex || '') : '') })]), el('tr', null, [el('td', { text: 'Mobile' }), el('td', { class: 'r', text: o.mobile })]),
+        el('tr', null, [el('td', { text: 'Patient' }), el('td', { class: 'r', text: o.name + (o.age != null ? ', ' + LAB.ageTxt(o) + (o.sex ? ' ' + o.sex : '') : '') })]), el('tr', null, [el('td', { text: 'Mobile' }), el('td', { class: 'r', text: o.mobile })]),
         o.ref_doctor ? el('tr', null, [el('td', { text: 'Referred by' }), el('td', { class: 'r', text: o.ref_doctor + (o.ref_doc_mobile ? ' (' + o.ref_doc_mobile + ')' : '') })]) : null]), el('hr'),
       el('table', null, rows), el('hr'),
       el('table', null, [el('tr', null, [el('td', { text: 'Sub total' }), el('td', { class: 'r', text: inr(o.subtotal) })]), o.discount ? el('tr', null, [el('td', { text: 'Discount' }), el('td', { class: 'r', text: '- ' + inr(o.discount) })]) : null,
@@ -337,14 +344,14 @@
 
   /* ---------- order detail ---------- */
   function editModal(o) {
-    var n = el('input', { value: o.name }), mb = el('input', { value: o.mobile, inputmode: 'tel' }), ag = el('input', { type: 'number', min: 0, max: 120, value: o.age == null ? '' : o.age }), sx = el('select', null, [['', 'Sex'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === (o.sex || '') }); }));
+    var n = el('input', { value: o.name }), mb = el('input', { value: o.mobile, inputmode: 'tel' }), ag = el('input', { type: 'number', min: 0, value: o.age == null ? '' : o.age }), agF = LAB.ageField(ag, o.age_unit), sx = el('select', null, [['', 'Sex'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === (o.sex || '') }); }));
     var dcp = window.docPicker(LAB, o.ref_doctor || '', o.ref_doc_mobile || ''), kd = el('select', null, [['walk-in', 'Walk-in'], ['home', 'Home collection']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === o.kind }); })), nt = el('textarea', { text: o.notes || '' }); nt.value = o.notes || '';
     var ms = el('span', 'msg');
     var ad = el('textarea', { placeholder: 'Full address with landmark' }); ad.value = o.addr || ''; var vt = el('input', { type: 'datetime-local' }); vt.value = LAB.toLocalInput(o.slot_at);
     var adF = fld('Home collection address', ad, 'full'), vtF = fld('Visit date and time', vt, 'full'); function homeShow() { adF.hidden = vtF.hidden = kd.value !== 'home'; } kd.addEventListener('change', homeShow); homeShow();
-    modal('Edit patient details', el('div', 'form2', [fld('Name', n, 'full'), fld('Mobile', mb), fld('Age', ag), fld('Sex', sx), fld('Collection', kd), adF, vtF, fld('Referred by', dcp.node, 'full'), fld('Notes', nt, 'full'), ms]), [{ text: 'Cancel', cls: 'ghost' }, {
+    modal('Edit patient details', el('div', 'form2', [fld('Name', n, 'full'), fld('Mobile', mb), fld('Age', agF.node), fld('Sex', sx), fld('Collection', kd), adF, vtF, fld('Referred by', dcp.node, 'full'), fld('Notes', nt, 'full'), ms]), [{ text: 'Cancel', cls: 'ghost' }, {
       text: 'Save', keep: true, fn: function (close) {
-        api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/update', { name: n.value, mobile: mb.value, age: ag.value, sex: sx.value, ref_doctor: dcp.get().name, ref_doc_mobile: dcp.get().mobile, kind: kd.value, notes: nt.value, address: kd.value === 'home' ? ad.value : '', slot: kd.value === 'home' ? LAB.fromLocalInput(vt.value) : '' }).then(function () { close(); toast('Saved'); route(); }).catch(function (e) { say(ms, e.message, 'err'); });
+        api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/update', { name: n.value, mobile: mb.value, age: ag.value, age_unit: agF.unit(), sex: sx.value, ref_doctor: dcp.get().name, ref_doc_mobile: dcp.get().mobile, kind: kd.value, notes: nt.value, address: kd.value === 'home' ? ad.value : '', slot: kd.value === 'home' ? LAB.fromLocalInput(vt.value) : '' }).then(function () { close(); toast('Saved'); route(); }).catch(function (e) { say(ms, e.message, 'err'); });
       }
     }]);
   }
@@ -365,7 +372,7 @@
       if (can('delete_orders')) tools.appendChild(el('button', { type: 'button', class: 'btn sm danger', text: 'Delete order', onclick: function () { delOrder(o); } }));
       if (can('edit_tests') && o.status !== 'completed' && o.res_status !== 'approved') tools.appendChild(el('button', { type: 'button', class: 'btn sm', text: 'Add / edit tests', onclick: function () { testsModal(o); } }));
       page.appendChild(el('div', 'card', [el('div', 'row', [el('h2', { text: o.code, style: 'margin:0' }), badge(o.status), resBadge(o)]),
-        el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + o.age + ' yrs' : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
+        el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o, true) : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
         el('p', { class: 'upd', text: 'Created ' + fdt(o.created) + (o.created_by ? ' by ' + o.created_by : '') + (o.notes ? ' · Note: ' + o.notes : '') }), tools]));
       if (o.kind === 'home' && LAB.homeCard) page.appendChild(LAB.homeCard(o));
 

@@ -92,7 +92,7 @@ function sTests($arr) {
 function sView($o, $full = true) {
   $tests = json_decode($o['tests'], true) ?: [];
   $sub = array_sum(array_column($tests, 'price'));
-  $v = ['id' => $o['id'], 'code' => $o['code'], 'name' => $o['name'], 'mobile' => $o['mobile'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'sex' => $o['sex'],
+  $v = ['id' => $o['id'], 'code' => $o['code'], 'name' => $o['name'], 'mobile' => $o['mobile'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'age_unit' => ageUnitOf($o['age_unit'] ?? ''), 'sex' => $o['sex'],
     'ref_doctor' => $o['ref_doctor'], 'ref_doc_mobile' => $o['ref_doc_mobile'] ?? '', 'kind' => $o['kind'], 'notes' => $o['notes'], 'tests' => $tests, 'subtotal' => $sub, 'discount' => (int)$o['discount'], 'amount' => (int)$o['amount'],
     'paid' => (int)$o['paid'], 'due' => max(0, (int)$o['amount'] - (int)$o['paid']), 'pay_mode' => $o['pay_mode'], 'status' => $o['status'], 'res_status' => $o['res_status'],
     'times' => json_decode($o['times'], true) ?: new stdClass, 'created' => (int)$o['created'], 'hasReport' => !empty($o['report_file']), 'approved_by' => $o['approved_by'],
@@ -109,10 +109,10 @@ function nextCode() {
   return $pre . str_pad((string)$n, 3, '0', STR_PAD_LEFT);
 }
 function demographics($b) {
-  $age = field($b, 'age'); $age = ($age === '' || $age === null) ? null : max(0, min(120, (int)$age));
+  $unit = ageUnitOf(field($b, 'age_unit')); $age = field($b, 'age'); $age = ($age === '' || $age === null) ? null : max(0, min(ageMaxOf($unit), (int)$age)); if ($age === null) $unit = null;
   $sex = strtoupper(clean(field($b, 'sex'), 1)); if (!in_array($sex, ['M', 'F', 'O'], true)) $sex = null;
   $kind = clean(field($b, 'kind'), 10); if (!in_array($kind, ['walk-in', 'home'], true)) $kind = 'walk-in';
-  return [$age, $sex, clean(field($b, 'ref_doctor'), 80), $kind, cleanBody(field($b, 'notes'), 500)];
+  return [$age, $sex, clean(field($b, 'ref_doctor'), 80), $kind, cleanBody(field($b, 'notes'), 500), $unit];
 }
 function docMobile($b) { $m = preg_replace('/\D/', '', (string)field($b, 'ref_doc_mobile')); return (clean(field($b, 'ref_doctor'), 80) === '' || strlen($m) < 10) ? '' : substr($m, -10); }
 function money($b, $k) { return max(0, (int)round((float)field($b, $k))); }
@@ -123,7 +123,7 @@ function createOrder($s) {
   $name = clean(field($b, 'name'), 60); $mobile = normMobile(field($b, 'mobile'));
   if (mb_strlen($name) < 2) throw bad('Enter the patient name.');
   if (!preg_match('/^[6-9]\d{9}$/', $mobile)) throw bad('Enter a valid 10-digit mobile number.');
-  $tests = sTests(field($b, 'tests')); list($age, $sex, $doc, $kind, $notes) = demographics($b);
+  $tests = sTests(field($b, 'tests')); list($age, $sex, $doc, $kind, $notes, $unit) = demographics($b);
   $pid = ''; if ($kind === 'home' && staff_can($s, 'assign')) { $pid = clean(field($b, 'phleb'), 32); if ($pid !== '' && !one("SELECT id FROM staff WHERE id=? AND role='phlebotomist' AND active=1", [$pid])) throw bad('Choose a phlebotomist.'); }
   $sub = array_sum(array_column($tests, 'price')); $disc = min($sub, money($b, 'discount')); $amount = $sub - $disc;
   $paid = min($amount, money($b, 'paid')); $mode = clean(field($b, 'pay_mode'), 12) ?: ($paid ? 'cash' : null);
@@ -131,8 +131,8 @@ function createOrder($s) {
   for ($try = 0; ; $try++) {
     $code = nextCode();
     try {
-      q('INSERT INTO orders (id, code, mobile, name, tests, amount, status, times, created, pin_hash, age, sex, ref_doctor, kind, notes, discount, paid, pay_mode, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [$id, $code, $mobile, $name, json_encode($tests, JSON_UNESCAPED_UNICODE), $amount, 'booked', json_encode(['booked' => $now]), $now, pinHash($code, $pin), $age, $sex, $doc, $kind, $notes, $disc, $paid, $mode, $s['name']]);
+      q('INSERT INTO orders (id, code, mobile, name, tests, amount, status, times, created, pin_hash, age, age_unit, sex, ref_doctor, kind, notes, discount, paid, pay_mode, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [$id, $code, $mobile, $name, json_encode($tests, JSON_UNESCAPED_UNICODE), $amount, 'booked', json_encode(['booked' => $now]), $now, pinHash($code, $pin), $age, $unit, $sex, $doc, $kind, $notes, $disc, $paid, $mode, $s['name']]);
       break;
     } catch (PDOException $e) { if ($try > 5) throw $e; }
   }
@@ -179,14 +179,14 @@ function updateOrder($s, $o) {
   $name = clean(field($b, 'name'), 60); $mobile = normMobile(field($b, 'mobile'));
   if (mb_strlen($name) < 2) throw bad('Enter the patient name.');
   if ($mobile !== '' && !preg_match('/^[6-9]\d{9}$/', $mobile)) throw bad('Enter a valid 10-digit mobile number.');
-  list($age, $sex, $doc, $kind, $notes) = demographics($b);
+  list($age, $sex, $doc, $kind, $notes, $unit) = demographics($b);
   $tests = json_decode($o['tests'], true); $amount = (int)$o['amount']; $disc = (int)$o['discount'];
   if (isset($b['tests'])) {
     if ($o['res_status'] === 'approved') throw bad('The report is already approved. Tests can no longer be changed.');
     $tests = sTests($b['tests']); $sub = array_sum(array_column($tests, 'price')); $disc = min($sub, money($b, 'discount')); $amount = $sub - $disc;
   }
-  q('UPDATE orders SET name=?, mobile=?, age=?, sex=?, ref_doctor=?, kind=?, notes=?, tests=?, amount=?, discount=? WHERE id=?',
-    [$name, $mobile !== '' ? $mobile : $o['mobile'], $age, $sex, $doc, $kind, $notes, json_encode($tests, JSON_UNESCAPED_UNICODE), $amount, $disc, $o['id']]);
+  q('UPDATE orders SET name=?, mobile=?, age=?, age_unit=?, sex=?, ref_doctor=?, kind=?, notes=?, tests=?, amount=?, discount=? WHERE id=?',
+    [$name, $mobile !== '' ? $mobile : $o['mobile'], $age, $unit, $sex, $doc, $kind, $notes, json_encode($tests, JSON_UNESCAPED_UNICODE), $amount, $disc, $o['id']]);
   setVisit($o['id'], $b); q('UPDATE orders SET ref_doc_mobile=? WHERE id=?', [docMobile($b), $o['id']]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
   out(['order' => sView(sFresh($o['id']))]);
 }
@@ -339,11 +339,11 @@ function staff($path, $m) {
   /* patient lookup by mobile (membership discount, last details) */
   if ($path === '/staff/patient' && $m === 'GET') {
     $mob = normMobile(isset($q['mobile']) ? $q['mobile'] : ''); if ($mob === '') out(['found' => false]);
-    $u = one('SELECT * FROM users WHERE mobile=?', [$mob]); $last = one('SELECT name, age, sex, ref_doctor FROM orders WHERE mobile=? ORDER BY created DESC LIMIT 1', [$mob]);
+    $u = one('SELECT * FROM users WHERE mobile=?', [$mob]); $last = one('SELECT name, age, age_unit, sex, ref_doctor FROM orders WHERE mobile=? ORDER BY created DESC LIMIT 1', [$mob]);
     $n = one('SELECT COUNT(*) AS n FROM orders WHERE mobile=?', [$mob]);
     $mem = $u && $u['membership'] ? json_decode($u['membership'], true) : null; $disc = 0;
     if ($mem && ($mem['status'] ?? '') === 'active') foreach (PLANS as $p) if ($p['id'] === $mem['tier']) $disc = $p['discount'];
-    out(['found' => (bool)($u || $last), 'name' => $last ? $last['name'] : ($u ? $u['name'] : ''), 'age' => $last && $last['age'] !== null ? (int)$last['age'] : null, 'sex' => $last ? $last['sex'] : null,
+    out(['found' => (bool)($u || $last), 'name' => $last ? $last['name'] : ($u ? $u['name'] : ''), 'age' => $last && $last['age'] !== null ? (int)$last['age'] : null, 'age_unit' => $last ? ageUnitOf($last['age_unit'] ?? '') : 'Y', 'sex' => $last ? $last['sex'] : null,
       'hasAccount' => (bool)$u, 'membership' => $mem, 'discountPct' => $disc, 'orders' => (int)$n['n']]);
   }
 
@@ -507,8 +507,8 @@ function staff($path, $m) {
     if ($qq !== '') { $w = 'WHERE name LIKE ? OR mobile LIKE ?'; $like = '%' . str_replace(['%', '_'], ['', ''], $qq) . '%'; $a = [$like, $like]; }
     $rows = all("SELECT mobile, COUNT(*) AS n, MAX(created) AS last, SUM(amount) AS billed, SUM(amount-paid) AS due FROM orders $w GROUP BY mobile ORDER BY last DESC LIMIT 100", $a); $out = [];
     foreach ($rows as $r) {
-      $o = one('SELECT name, age, sex FROM orders WHERE mobile=? ORDER BY created DESC LIMIT 1', [$r['mobile']]); $u = one('SELECT membership FROM users WHERE mobile=?', [$r['mobile']]);
-      $out[] = ['mobile' => $r['mobile'], 'name' => $o['name'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'sex' => $o['sex'], 'orders' => (int)$r['n'], 'last' => (int)$r['last'], 'billed' => (int)$r['billed'], 'due' => (int)$r['due'],
+      $o = one('SELECT name, age, age_unit, sex FROM orders WHERE mobile=? ORDER BY created DESC LIMIT 1', [$r['mobile']]); $u = one('SELECT membership FROM users WHERE mobile=?', [$r['mobile']]);
+      $out[] = ['mobile' => $r['mobile'], 'name' => $o['name'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'age_unit' => ageUnitOf($o['age_unit'] ?? ''), 'sex' => $o['sex'], 'orders' => (int)$r['n'], 'last' => (int)$r['last'], 'billed' => (int)$r['billed'], 'due' => (int)$r['due'],
         'membership' => $u && $u['membership'] ? json_decode($u['membership'], true) : null];
     }
     out(['patients' => $out]);
@@ -518,8 +518,8 @@ function staff($path, $m) {
     $mob = $pr[1]; $list = all('SELECT * FROM orders WHERE mobile=?', [$mob]); if (!$list) throw new HttpErr(404, 'Patient not found.');
     if ($pr[2] === 'delete') { need($s, 'delete_orders'); foreach ($list as $o) orderPurge($o); out(['ok' => true, 'orders' => count($list)]); }
     need($s, 'billing'); $b = body(); $name = clean(field($b, 'name'), 60); if (mb_strlen($name) < 2) throw bad('Enter the patient name.');
-    $age = field($b, 'age'); $age = ($age === '' || $age === null) ? null : max(0, min(120, (int)$age)); $sex = strtoupper(clean(field($b, 'sex'), 1)); if (!in_array($sex, ['M', 'F', 'O'], true)) $sex = null;
-    q('UPDATE orders SET name=?, age=?, sex=? WHERE mobile=?', [$name, $age, $sex, $mob]); out(['ok' => true, 'orders' => count($list)]);
+    $unit = ageUnitOf(field($b, 'age_unit')); $age = field($b, 'age'); $age = ($age === '' || $age === null) ? null : max(0, min(ageMaxOf($unit), (int)$age)); if ($age === null) $unit = null; $sex = strtoupper(clean(field($b, 'sex'), 1)); if (!in_array($sex, ['M', 'F', 'O'], true)) $sex = null;
+    q('UPDATE orders SET name=?, age=?, age_unit=?, sex=? WHERE mobile=?', [$name, $age, $unit, $sex, $mob]); out(['ok' => true, 'orders' => count($list)]);
   }
 
   /* stock */

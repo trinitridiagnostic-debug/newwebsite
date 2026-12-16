@@ -395,6 +395,18 @@ try {
     r = await call('POST', `/staff/orders/${od.code}/discount`, { token: REC, body: { discount: 800 } }); ok(r.j.order.amount === 200 && r.j.order.due === 0, 'maximum discount leaves exactly the paid amount');
     r = await call('POST', `/staff/orders/${od.code}/discount`, { token: A, body: { discount: 0 } }); ok(r.j.order.discount === 0 && r.j.order.amount === 1000, 'discount removed');
   }
+  // age in days / months / years
+  {
+    const mkA = async (age, unit) => (await call('POST', '/staff/orders', { token: REC, body: { name: 'Baby Age', mobile: '9722222210', age, age_unit: unit, tests: [{ name: 'CBC', price: 300 }] } })).j.order;
+    let a = await mkA(12, 'D'); ok(a.age === 12 && a.age_unit === 'D', 'age in days saved');
+    a = await mkA(8, 'M'); ok(a.age === 8 && a.age_unit === 'M', 'age in months saved');
+    a = await mkA(34, ''); ok(a.age === 34 && a.age_unit === 'Y', 'age defaults to years');
+    a = await mkA(500, 'Y'); ok(a.age === 120, 'years capped at 120');
+    a = await mkA(5000, 'D'); ok(a.age === 3650, 'days capped at 3650');
+    r = await call('POST', `/staff/orders/${a.code}/update`, { token: REC, body: { name: 'Baby Age', mobile: '9722222210', age: 3, age_unit: 'M', kind: 'walk-in' } }); ok(r.j.order.age === 3 && r.j.order.age_unit === 'M', 'edit changes the unit');
+    { const pd = (await call('POST', '/staff/orders', { token: REC, body: { name: 'Baby Inv', mobile: '9722222211', age: 15, age_unit: 'D', tests: [{ name: 'CBC', price: 300 }], paid: 300 } })).j.order; const inv = await call('GET', `/staff/orders/${pd.code}/invoice`, { token: REC }); ok(inv.s === 200 && inv.buf.length > 1000 && inv.buf.slice(0, 5).toString() === '%PDF-', 'invoice PDF builds with an age in days'); }
+    r = await call('POST', '/staff/patients/9722222210/edit', { token: REC, body: { name: 'Baby Age', age: 20, age_unit: 'D' } }); r = await call('GET', `/staff/orders/${a.code}`, { token: A }); ok(r.j.order.age === 20 && r.j.order.age_unit === 'D', 'patient edit changes the unit');
+  }
   // edit / delete orders and patients
   {
     const mkO = async (nm, mob) => (await call('POST', '/staff/orders', { token: REC, body: { name: nm, mobile: mob, tests: [{ name: 'CBC', price: 300 }], paid: 100 } })).j.order;
