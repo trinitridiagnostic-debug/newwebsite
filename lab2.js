@@ -42,7 +42,10 @@
     var memBtn = btn('Apply member discount', 'ghost', function () { discTouched = false; autoDisc(true); draw(); }); memBtn.hidden = true;
     function subtotal() { return items.reduce(function (a, i) { return a + num(i.price); }, 0); }
     function autoDisc(force) { if (pct && (force || !discTouched)) disc.value = Math.round(subtotal() * pct / 100); if (!pct && !discTouched) disc.value = 0; }
-    disc.addEventListener('input', function () { discTouched = true; draw(); }); paid.addEventListener('input', draw);
+    var dpc = el('input', { type: 'number', min: 0, max: 100, step: 'any', value: 0 });
+    function syncPct() { if (document.activeElement === dpc) return; var s = subtotal(); dpc.value = s > 0 ? Math.round(Math.min(s, Math.max(0, num(disc.value))) / s * 1000) / 10 : 0; }
+    disc.addEventListener('input', function () { discTouched = true; draw(); });
+    dpc.addEventListener('input', function () { discTouched = true; var s = subtotal(); disc.value = Math.round(s * Math.min(100, Math.max(0, num(dpc.value))) / 100); draw(); }); paid.addEventListener('input', draw);
     function totals() { var s = subtotal(), d = Math.min(s, Math.max(0, num(disc.value))), t = s - d, p = Math.min(t, Math.max(0, num(paid.value))); return { s: s, d: d, t: t, p: p, due: t - p }; }
     function draw() {
       tbody.textContent = '';
@@ -53,7 +56,7 @@
       if (!items.length) tbody.appendChild(el('tr', null, el('td', { colspan: 3, class: 'empty', text: 'No tests added yet.' })));
       memBtn.hidden = !pct || !items.length; memBtn.textContent = 'Apply ' + pct + '% member discount'; sumDraw();
     }
-    function sumDraw() { var t = totals(); sum.textContent = ''; add(sum, [el('span', { text: 'Sub total' }), el('b', { text: inr(t.s) }), el('span', { text: 'Discount' }), el('b', { text: '- ' + inr(t.d) }), el('span', 'gt', 'Total'), el('b', { class: 'gt', text: inr(t.t) }), el('span', { text: 'Paid now' }), el('b', { text: inr(t.p) }), el('span', { text: 'Balance due' }), el('b', { style: t.due > 0 ? 'color:#b3261e' : '', text: inr(t.due) })]); }
+    function sumDraw() { syncPct(); var t = totals(); sum.textContent = ''; add(sum, [el('span', { text: 'Sub total' }), el('b', { text: inr(t.s) }), el('span', { text: 'Discount' }), el('b', { text: '- ' + inr(t.d) }), el('span', 'gt', 'Total'), el('b', { class: 'gt', text: inr(t.t) }), el('span', { text: 'Paid now' }), el('b', { text: inr(t.p) }), el('span', { text: 'Balance due' }), el('b', { style: t.due > 0 ? 'color:#b3261e' : '', text: inr(t.due) })]); }
     var ms = el('span', 'msg'), go = btn('Create order', 'nw-go', create);
     function create() {
       var m = L.mob(mobile.value); if (m.length !== 10) return say(ms, 'Enter a valid 10-digit mobile number.', 'err'); if (name.value.trim().length < 2) return say(ms, 'Enter the patient name.', 'err'); if (!items.length) return say(ms, 'Add at least one test.', 'err');
@@ -84,7 +87,8 @@
     page.appendChild(el('div', 'card nw nw1', [el('h2', 'nw-h', [el('span', 'nw-n', '1'), ' Patient']), el('div', 'form2', [fld('Mobile number', mobile), fld('Patient name', name), fld('Age', age), fld('Sex', sex), fld('Referred by', docp.node), fld('Collection', kind), (function () { var a = fld('Home collection address', addr, 'full'), t = fld('Visit date and time', vtime, 'full'), pf = fld('Assign to phlebotomist', phsel, 'full'); pf.hidden = true; function sh() { a.hidden = t.hidden = kind.value !== 'home'; pf.hidden = kind.value !== 'home' || !can('assign') || phsel.options.length < 2; } kind.addEventListener('change', sh); sh(); L.homeFields = sh; if (can('assign')) api('GET', '/staff/phlebs').then(function (d) { (d.phlebs || []).forEach(function (p) { phsel.appendChild(el('option', { value: p.id, text: p.name })); }); sh(); }).catch(function () { }); return el('div', 'full', [a, t, pf]); })(), fld('Notes', notes, 'full'), info])]));
     page.appendChild(el('div', 'card nw nw2', [el('h2', 'nw-h', [el('span', 'nw-n', '2'), ' Tests']), fld('Add test or package', q), sugg, el('p', { class: 'upd', text: 'Quick packages:' }), chips, custom,
       el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Test' }), el('th', { class: 'num', text: 'Price' }), el('th')])), tbody]))]));
-    page.appendChild(el('div', 'card nw nw3', [el('h2', 'nw-h', [el('span', 'nw-n', '3'), ' Billing']), el('div', 'filters', [fld('Discount (₹)', disc), memBtn, fld('Paid now (₹)', paid), fld('Payment mode', mode), btn('Paid in full', 'ghost', function () { paid.value = totals().t; draw(); })]), sum, el('div', 'row', [go, ms])]));
+    page.appendChild(el('div', 'card nw nw3', [el('h2', 'nw-h', [el('span', 'nw-n', '3'), ' Billing']), el('div', 'filters', [fld('Paid now (₹)', paid), fld('Payment mode', mode), btn('Paid in full', 'ghost', function () { paid.value = totals().t; draw(); })]), sum,
+      el('div', 'nw-disc', [el('h3', { class: 'rd-h', text: 'Discount', style: 'margin:14px 0 6px' }), el('div', 'filters', [fld('Discount amount (₹)', disc), fld('or Discount (%)', dpc), memBtn]), el('p', { class: 'upd', text: 'Type either the rupee amount or the percentage. The Total above updates at once.' })]), el('div', 'row', [go, ms])]));
     draw(); done(); mobile.focus();
   };
 
