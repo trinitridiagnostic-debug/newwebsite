@@ -3,7 +3,7 @@
    Staff log in with username + password and get a token. What each person may do depends on their role. */
 
 const ROLE_CAN = [
-  'admin'      => ['delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
+  'admin'      => ['catalog', 'delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
   'reception'  => ['view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
   'technician' => ['view', 'status', 'results', 'stock', 'assign', 'dispatch', 'edit_tests'],
   'telecaller' => ['crm', 'crm_add'],
@@ -11,6 +11,7 @@ const ROLE_CAN = [
   'teamlead'   => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_team', 'crm_staff'],
   'manager'    => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings'],
   'doctor'     => ['dr'],      /* referring-doctor partners: only the doctor app */
+  'catalog'    => ['catalog'],   /* catalog manager: adds and edits tests and packages from admin.html only */
   'phleb_lead' => ['assign', 'attendance', 'phleb_manage'],   /* phlebotomist team lead: manages the phlebotomists from the TL app only */
   'phlebotomist' => ['phleb'],   /* home-collection staff: only the phlebotomist app */
 ];
@@ -292,6 +293,7 @@ function staff($path, $m) {
   $s = staffAuthed();
   require_once __DIR__ . '/pdf.php';
   if ($s['role'] === 'phlebotomist' && strpos($path, '/staff/phleb/') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
+  if ($s['role'] === 'catalog' && !preg_match('#^/staff/(me|password|catalog)(/|$)#', $path)) throw new HttpErr(403, 'Your role does not allow this.');
   if ($s['role'] === 'phleb_lead' && !preg_match('#^/staff/(me|password|phlebotomists|phlebs|visits|leaves|sos|attendance|screening)(/|$)#', $path) && !preg_match('#^/staff/orders/[^/]+/assign$#', $path)) throw new HttpErr(403, 'Your role does not allow this.');
   if ($s['role'] === 'doctor' && strpos($path, '/staff/dr/') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
   if (in_array($s['role'], ['telecaller', 'marketing', 'teamlead', 'manager'], true) && strpos($path, '/staff/crm') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
@@ -312,8 +314,8 @@ function staff($path, $m) {
   if (strpos($path, '/staff/refdoctors') === 0) { require_once __DIR__ . '/refdoc.php'; refDocRoutes($path, $m, $s); }
   if ($path === '/staff/screening' && $m === 'GET') { require_once __DIR__ . '/screening.php'; scrStaff($s); }
   require_once __DIR__ . '/phleb.php'; phlebRoutes($path, $m, $s);
-  if ($path === '/staff/catalog' && $m === 'GET') { need($s, 'staff'); out(['catalog' => catalogRead()]); }
-  if ($path === '/staff/catalog' && $m === 'PUT') { need($s, 'staff'); catalogWrite(body(12000000)); }
+  if ($path === '/staff/catalog' && $m === 'GET') { need($s, 'catalog'); out(['catalog' => catalogRead()]); }
+  if ($path === '/staff/catalog' && $m === 'PUT') { need($s, 'catalog'); catalogWrite(body(12000000)); }
 
   /* staff accounts (admin) */
   if ($path === '/staff/users' && $m === 'GET') { need($s, 'staff'); out(['users' => array_map('staffPublic', all('SELECT * FROM staff ORDER BY created'))]); }

@@ -395,6 +395,15 @@ try {
     r = await call('POST', `/staff/orders/${od.code}/discount`, { token: REC, body: { discount: 800 } }); ok(r.j.order.amount === 200 && r.j.order.due === 0, 'maximum discount leaves exactly the paid amount');
     r = await call('POST', `/staff/orders/${od.code}/discount`, { token: A, body: { discount: 0 } }); ok(r.j.order.discount === 0 && r.j.order.amount === 1000, 'discount removed');
   }
+  // catalog manager role
+  {
+    r = await mk('catman', 'catalog', 'Catalog Person', 'Catalog'); ok(r.s === 201 && r.j.user.role === 'catalog', 'admin creates a catalog manager');
+    const CM = (await call('POST', '/staff/login', { body: { username: 'catman', password: 'Staff#2026' } })).j.token; ok(!!CM, 'catalog manager logs in');
+    ok((await call('GET', '/staff/catalog', { token: CM })).s !== 403, 'catalog manager can open the catalog');
+    ok((await call('GET', '/staff/catalog', { token: REC })).s === 403, 'reception cannot open the catalog');
+    for (const p of ['/staff/orders', '/staff/users', '/staff/dashboard', '/staff/crm/leads', '/staff/patients']) ok((await call('GET', p, { token: CM })).s === 403, 'catalog manager is blocked from ' + p);
+    ok((await call('GET', '/staff/me', { token: CM })).s === 200, 'catalog manager can read own profile');
+  }
   // age in days / months / years
   {
     const mkA = async (age, unit) => (await call('POST', '/staff/orders', { token: REC, body: { name: 'Baby Age', mobile: '9722222210', age, age_unit: unit, tests: [{ name: 'CBC', price: 300 }] } })).j.order;

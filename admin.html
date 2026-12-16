@@ -102,7 +102,7 @@
       <div class="view" id="v-conn">
   <section class="card" id="conn">
     <h2 id="lh">Admin login</h2>
-    <p class="help" style="margin:0 0 12px">Log in with your lab console username and password (admin role). Changes are saved straight to your website; no GitHub token is needed.</p>
+    <p class="help" style="margin:0 0 12px">Log in with your lab console username and password (super admin or catalog manager). Changes are saved straight to your website; no GitHub token is needed.</p>
     <form id="lgin" novalidate autocomplete="on" style="display:block;padding:0">
       <div class="f"><label for="lu">Username</label><input id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
       <div class="f" style="margin-top:10px"><label for="lp">Password</label><input id="lp" name="password" type="password" autocomplete="current-password"></div>
@@ -286,7 +286,7 @@
     if(!u||!p){say(m,'Enter your username and password.','err');return;}
     btn.disabled=true;say(m,'Checking...','info');
     api('/staff/login','POST',{username:u,password:p}).then(function(j){
-      if(!j.staff||j.staff.role!=='admin'){throw Object.assign(new Error('Only an admin login can open the catalog admin. Ask the lab owner.'),{status:-1});}
+      if(!j.staff||(j.staff.role!=='admin'&&j.staff.role!=='catalog')){throw Object.assign(new Error('Only an admin or catalog manager login can open the catalog admin. Ask the lab owner.'),{status:-1});}
       token=j.token;try{sessionStorage.setItem('trin.admin.tok',token);}catch(x){}
       return afterLogin().then(function(){$('#lp').value='';say(m,'','');});
     }).catch(function(err){token='';say(m,fail(err),'err');}).then(function(){btn.disabled=false;});
