@@ -91,6 +91,14 @@ try {
   r = await call('POST', `/staff/crm/users/${tc1}`, { token: TL, body: { active: false } }); ok(r.s === 200 && r.j.user.active === false, 'team leader disables own telecaller');
   ok((await call('POST', `/staff/crm/users/${tc2}`, { token: TL, body: { active: false } })).s === 404, 'team leader cannot manage another team');
   ok((await call('POST', '/staff/login', { body: { username: 'tc1', password: 'Staff#2026' } })).s !== 200, 'disabled telecaller cannot log in');
+  // deleting CRM staff
+  ok((await call('POST', `/staff/crm/users/${tc2}/delete`, { token: TL, body: {} })).s === 404, 'team leader cannot delete another team\'s telecaller');
+  ok((await call('POST', `/staff/crm/users/${tl1}/delete`, { token: TL, body: {} })).s === 404, 'team leader cannot delete a team leader');
+  { const sc = (await call('POST', `/staff/crm/users/${tc1}/delete`, { token: TC1, body: {} })).s; ok(sc === 401 || sc === 403, 'telecaller cannot delete staff'); }
+  r = await call('POST', `/staff/crm/users/${tc1}/delete`, { token: TL, body: {} }); ok(r.s === 200 && r.j.ok, 'team leader deletes own telecaller');
+  ok(!(await call('GET', '/staff/crm/users', { token: MG })).j.users.some((u) => u.id === tc1), 'deleted user is gone from the team list');
+  ok((await call('POST', '/staff/login', { body: { username: 'tc1', password: 'Staff#2026' } })).s === 401, 'deleted user cannot log in');
+  r = await call('POST', `/staff/crm/users/${tl1}/delete`, { token: MG, body: {} }); ok(r.s === 200, 'manager deletes a team leader');
   console.log(`${pass} passed, ${fail} failed`);
 } finally { srv.kill(); mock.kill(); }
 process.exit(fail ? 1 : 0);

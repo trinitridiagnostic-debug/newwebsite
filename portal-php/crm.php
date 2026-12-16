@@ -230,6 +230,13 @@ function crmRoutes($path, $m, $s) {
     q('INSERT INTO staff (id, username, name, role, title, hash, active, created, team_lead, mobile) VALUES (?,?,?,?,?,?,1,?,?,?)', [$id, $user, $name, $role, '', password_hash($pw, PASSWORD_DEFAULT), nowms(), $tl !== '' ? $tl : null, substr($mob, -10)]);
     out(['user' => crmUserView(one('SELECT * FROM staff WHERE id=?', [$id]))], 201);
   }
+  if ($m === 'POST' && preg_match('#^/staff/crm/users/([^/]+)/delete$#', $path, $r)) {
+    need($s, 'crm_staff'); $u = one('SELECT * FROM staff WHERE id=?', [rawurldecode($r[1])]); if (!$u || !crmCanManageUser($s, $u)) throw new HttpErr(404, 'User not found.');
+    if ($u['id'] === $s['id']) throw bad('You cannot delete your own login.');
+    q('UPDATE leads SET assigned_to=NULL WHERE assigned_to=?', [$u['id']]);                  /* their leads go back to unassigned */
+    q('UPDATE staff SET team_lead=NULL WHERE team_lead=?', [$u['id']]);                       /* telecallers of a deleted team leader */
+    q('DELETE FROM staff WHERE id=?', [$u['id']]); out(['ok' => true, 'name' => $u['name']]);
+  }
   if ($m === 'POST' && preg_match('#^/staff/crm/users/([^/]+)$#', $path, $r)) {
     need($s, 'crm_staff'); $u = one('SELECT * FROM staff WHERE id=?', [rawurldecode($r[1])]); if (!$u || !crmCanManageUser($s, $u)) throw new HttpErr(404, 'User not found.');
     $b = body(); $name = isset($b['name']) ? clean($b['name'], 60) : $u['name']; if (mb_strlen($name) < 2) throw bad('Enter the name.');

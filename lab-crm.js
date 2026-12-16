@@ -170,11 +170,16 @@
         }
         var rows = d.users.map(function (u) {
           return el('tr', null, [el('td', null, [el('b', { text: u.name }), el('div', { class: 'note', text: '@' + u.username })]), el('td', { text: RL[u.role] || u.role }), el('td', { text: u.team_lead_name || '-' }), el('td', { text: u.mobile || '-' }), el('td', { class: 'num', text: String(u.open) }),
-            el('td', null, [el('span', { class: 'badge2 b-' + (u.active ? 'completed' : 'cancelled'), text: u.active ? 'Active' : 'Disabled' })]), el('td', null, [btn('Edit', 'ghost', function () { editUser(u, d); })])]);
+            el('td', null, [el('span', { class: 'badge2 b-' + (u.active ? 'completed' : 'cancelled'), text: u.active ? 'Active' : 'Disabled' })]), el('td', { style: 'white-space:nowrap' }, [btn('Edit', 'ghost', function () { editUser(u, d); }), ' ', btn('Delete', 'danger', function () { delUser(u); })])]);
         });
         page.appendChild(el('div', 'card', [el('h2', { text: 'CRM team' }), rows.length ? el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Name', 'Role', 'Team leader', 'Mobile', 'Open leads', 'Status', ''].map(function (h) { return el('th', { text: h }); }))), el('tbody', null, rows)])) : el('div', { class: 'empty', text: 'No CRM staff yet.' })]));
         if (first) { first = false; done(); }
       }).catch(function (e) { L.fail(page, e); if (first) { first = false; done(); } });
+    }
+    function delUser(u) {
+      L.confirmDo('Delete ' + u.name + ' (@' + u.username + ')? They can no longer log in' + (u.open ? ', and their ' + u.open + ' open lead(s) go back to unassigned' : '') + (u.role === 'teamlead' ? '. Their telecallers will have no team leader' : '') + '. This cannot be undone. To keep the record, choose Edit and set the status to Disabled instead.', 'Delete', function () {
+        return api('POST', '/staff/crm/users/' + u.id + '/delete', {}).then(function () { toast(u.name + ' deleted'); load(); }).catch(function (e) { toast(e.message); });
+      });
     }
     function editUser(u, d) {
       var nn = el('input', { value: u.name }), mo = el('input', { value: u.mobile, maxlength: '10' }), ac = el('select', null, [el('option', { value: '1', text: 'Active', selected: u.active }), el('option', { value: '0', text: 'Disabled (cannot log in, open leads go back to unassigned)', selected: !u.active })]), pw = el('input', { type: 'text', placeholder: 'Leave empty to keep', autocomplete: 'off' }), ms = el('span', 'msg');
