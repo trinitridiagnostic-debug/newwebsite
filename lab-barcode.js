@@ -41,10 +41,11 @@
       ab('left:' + kh.al + 'mm;top:14.2mm;width:42mm;font:italic 400 2.3mm/1 Georgia,serif;color:' + KD + ';white-space:nowrap', ['Accurate Results Brisk Dispatch']),
       ab('left:64mm;top:4.5mm;width:31mm;height:8mm;background:' + KT + ';border-radius:1.2mm;color:#fff;font:700 2.9mm/1.15 Arial,Helvetica,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.2mm', ['SAMPLE COLLECTION KIT']),
       ab('left:5mm;right:5mm;top:18.6mm;height:.6mm;background:' + KT, []),
-      ab('left:15mm;top:23mm;width:70mm;height:19mm', [el('div', { style: 'width:100%;height:100%' }, [svg])]),
-      ab('left:5mm;top:43.6mm;width:90mm;text-align:center;font:700 6.6mm/1 Arial,Helvetica,sans-serif;letter-spacing:.9mm;color:#000', [code]),
-      el('img', { src: 'eqas-icon.png', alt: '', style: 'position:absolute;left:5mm;top:53.2mm;height:4.2mm;width:auto' }),
-      ab('left:11mm;top:52.9mm;font:700 2mm/1.4 Arial,Helvetica,sans-serif;color:' + KT + ';white-space:nowrap', [EQ1, el('br'), EQ2]),
+      ab('left:15mm;top:22.4mm;width:70mm;height:18mm', [el('div', { style: 'width:100%;height:100%' }, [svg])]),
+      ab('left:5mm;top:41.6mm;width:90mm;text-align:center;font:700 6.6mm/1 Arial,Helvetica,sans-serif;letter-spacing:.9mm;color:#000', [code]),
+      el('img', { src: 'iso-seal.png', alt: '', style: 'position:absolute;left:84.4mm;top:48.5mm;width:10.6mm;height:10.6mm' }),
+      el('img', { src: 'eqas-icon.png', alt: '', style: 'position:absolute;left:5mm;top:50.8mm;height:4.2mm;width:auto' }),
+      ab('left:11mm;top:50.5mm;font:700 2mm/1.4 Arial,Helvetica,sans-serif;color:' + KT + ';white-space:nowrap', [EQ1, el('br'), EQ2]),
       ab('left:0;right:0;top:59.6mm;height:10.4mm;background:' + KT + ';color:#fff;text-align:center;font:400 2.5mm/1.5 Arial,Helvetica,sans-serif;padding-top:1.3mm;box-sizing:border-box;white-space:nowrap', [FOOT1, el('br'), FOOT2])]);
   }
   function label(code) {
@@ -69,7 +70,7 @@
     });
   }
   function kitPdf(doc, P, a, codes) {
-    var logo = a[0], fHB = a[2], eq = a[3], fH = a[4], fTI = a[5], mm = 72 / 25.4, teal = P.rgb(0.247, 0.439, 0.416), dark = P.rgb(0.239, 0.239, 0.239), blk = P.rgb(0, 0, 0), gry = P.rgb(0.35, 0.35, 0.35), wht = P.rgb(1, 1, 1), W = 100, H = 70;
+    var logo = a[0], fHB = a[2], eq = a[3], seal = a[6], fH = a[4], fTI = a[5], mm = 72 / 25.4, teal = P.rgb(0.247, 0.439, 0.416), dark = P.rgb(0.239, 0.239, 0.239), blk = P.rgb(0, 0, 0), gry = P.rgb(0.35, 0.35, 0.35), wht = P.rgb(1, 1, 1), W = 100, H = 70;
     function Y(t) { return (H - t) * mm; }
     function tracked(pg, txt, font, size, x, top, track, color) { var s = size * mm, cx = x * mm; for (var i = 0; i < txt.length; i++) { pg.drawText(txt[i], { x: cx, y: Y(top + size * 0.8), size: s, font: font, color: color }); cx += font.widthOfTextAtSize(txt[i], s) + track * mm; } }
     function spaced(pg, txt, font, size, x, top, width, color) {   /* letters spread to fill an exact width */
@@ -86,10 +87,11 @@
       pg.drawRectangle({ x: 64 * mm, y: Y(4.5 + 8), width: 31 * mm, height: 8 * mm, color: teal, borderRadius: 1.2 * mm });
       centre(pg, 'SAMPLE', fHB, 2.9, 64, 31, 5.1, wht, 0.2); centre(pg, 'COLLECTION KIT', fHB, 2.9, 64, 31, 8.4, wht, 0.2);
       pg.drawRectangle({ x: 5 * mm, y: Y(18.6 + 0.6), width: 90 * mm, height: 0.6 * mm, color: teal });
-      for (var i = 0; i < bits.length; i++) if (bits[i] === '1') { var j = i; while (j < bits.length && bits[j] === '1') j++; pg.drawRectangle({ x: (15 + i * mod) * mm, y: Y(23 + 19), width: (j - i) * mod * mm, height: 19 * mm, color: blk, borderWidth: 0 }); i = j - 1; }
-      centre(pg, code, fHB, 6.6, 5, 90, 43.6, blk, 0.9);
-      pg.drawImage(eq, { x: 5 * mm, y: Y(53.2 + 4.2), width: 4.2 * 240 / 180 * mm, height: 4.2 * mm });
-      pg.drawText(EQ1, { x: 11.5 * mm, y: Y(52.9 + 2 * 0.85), size: 2 * mm, font: fHB, color: teal }); pg.drawText(EQ2, { x: 11.5 * mm, y: Y(52.9 + 2 * 0.85 + 2.8), size: 2 * mm, font: fHB, color: teal });
+      for (var i = 0; i < bits.length; i++) if (bits[i] === '1') { var j = i; while (j < bits.length && bits[j] === '1') j++; pg.drawRectangle({ x: (15 + i * mod) * mm, y: Y(22.4 + 18), width: (j - i) * mod * mm, height: 18 * mm, color: blk, borderWidth: 0 }); i = j - 1; }
+      centre(pg, code, fHB, 6.6, 5, 90, 41.6, blk, 0.9);
+      pg.drawImage(seal, { x: 84.4 * mm, y: Y(48.5 + 10.6), width: 10.6 * mm, height: 10.6 * mm });
+      pg.drawImage(eq, { x: 5 * mm, y: Y(50.8 + 4.2), width: 4.2 * 240 / 180 * mm, height: 4.2 * mm });
+      pg.drawText(EQ1, { x: 11.5 * mm, y: Y(50.5 + 2 * 0.85), size: 2 * mm, font: fHB, color: teal }); pg.drawText(EQ2, { x: 11.5 * mm, y: Y(50.5 + 2 * 0.85 + 2.8), size: 2 * mm, font: fHB, color: teal });
       pg.drawRectangle({ x: 0, y: 0, width: W * mm, height: 10.4 * mm, color: teal });
       fitLine(pg, FOOT1, fH, 2.5, 50, 61.1, wht, 92); fitLine(pg, FOOT2, fH, 2.5, 50, 65.1, wht, 92);
     });
@@ -99,10 +101,10 @@
   function pdfLabels(codes) {
     var codesRef = codes;
     var P = window.PDFLib; if (!P) return Promise.reject(new Error('The PDF tool did not load. Refresh the page and try again.'));
-    return lib().then(function () { return Promise.all([fetch('icon.png').then(function (r) { return r.arrayBuffer(); }), fetch('eqas-icon.png').then(function (r) { return r.arrayBuffer(); })]); }).then(function (pngs) {
+    return lib().then(function () { return Promise.all([fetch('icon.png').then(function (r) { return r.arrayBuffer(); }), fetch('eqas-icon.png').then(function (r) { return r.arrayBuffer(); }), fetch('iso-seal.png').then(function (r) { return r.arrayBuffer(); })]); }).then(function (pngs) {
       var png = pngs[0];
       return P.PDFDocument.create().then(function (doc) {
-        return Promise.all([doc.embedPng(png), doc.embedFont(P.StandardFonts.TimesRomanBold), doc.embedFont(P.StandardFonts.HelveticaBold), doc.embedPng(pngs[1]), doc.embedFont(P.StandardFonts.Helvetica), doc.embedFont(P.StandardFonts.TimesRomanItalic)]).then(function (a) {
+        return Promise.all([doc.embedPng(png), doc.embedFont(P.StandardFonts.TimesRomanBold), doc.embedFont(P.StandardFonts.HelveticaBold), doc.embedPng(pngs[1]), doc.embedFont(P.StandardFonts.Helvetica), doc.embedFont(P.StandardFonts.TimesRomanItalic), doc.embedPng(pngs[2])]).then(function (a) {
           if (G.kit) return kitPdf(doc, P, a, codesRef);
           var logo = a[0], fT = a[1], fH = a[2], mm = 72 / 25.4, ink = P.rgb(0.106, 0.169, 0.294), red = P.rgb(0.91, 0.314, 0.227), blk = P.rgb(0, 0, 0);
           function Y(t) { return (H - t) * mm; }   /* distance from the top in mm -> pdf y */
