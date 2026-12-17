@@ -17,7 +17,7 @@
   function lib() { if (window.JsBarcode) return Promise.resolve(); if (!libP) libP = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'jsbarcode.min.js?v=1'; s.onload = ok; s.onerror = function () { libP = null; no(new Error('Could not load the barcode library. Check your internet and try again.')); }; document.head.appendChild(s); }); return libP; }
   var NS = 'http://www.w3.org/2000/svg';
   /* ---- kit packet label (100 x 70 mm): logo + company details, barcode, name box, EQAS / ISO line ---- */
-  var KT = '#3f706a', KD = '#3d3d3d', EQ1 = 'Participating in EQAS with CMC Vellore (ISO 13528:2015) and', EQ2 = 'ISHTM-AIIMS, New Delhi - EQAP as per ISO/IEC 17043:2023 Standard.', FOOT1 = '+91 91873 15972   |   trinitridiagnostic@gmail.com   |   www.trinetridiagnostic.com', FOOT2 = 'K.C. Rani Road, 3rd Cross, Near Lakhani Hospital, Gadag - 582 101';
+  var KT = '#3f706a', KD = '#3d3d3d', EQ1 = 'Participating in EQAS with CMC Vellore (ISO 13528:2015) and', EQ2 = 'ISHTM-AIIMS, New Delhi - EQAP as per ISO/IEC 17043:2023 Standard.', FOOT1 = 'Customer Care: +91 96328 47172   |   www.trinetridiagnostic.com';
   /* measure the real ink of the three header lines so D (DIAGNOSTICS) sits exactly under T (TRINETRI) and both lines end at the same place */
   var KH = null;
   function kitHead() {
@@ -46,7 +46,7 @@
       el('img', { src: 'iso-seal.png', alt: '', style: 'position:absolute;left:84.4mm;top:48.5mm;width:10.6mm;height:10.6mm' }),
       el('img', { src: 'eqas-icon.png', alt: '', style: 'position:absolute;left:5mm;top:50.8mm;height:4.2mm;width:auto' }),
       ab('left:11mm;top:50.5mm;font:700 2mm/1.4 Arial,Helvetica,sans-serif;color:' + KT + ';white-space:nowrap', [EQ1, el('br'), EQ2]),
-      ab('left:0;right:0;top:59.6mm;height:10.4mm;background:' + KT + ';color:#fff;text-align:center;font:400 2.5mm/1.5 Arial,Helvetica,sans-serif;padding-top:1.3mm;box-sizing:border-box;white-space:nowrap', [FOOT1, el('br'), FOOT2])]);
+      ab('left:0;right:0;top:59.6mm;height:10.4mm;background:' + KT + ';color:#fff;text-align:center;font:700 2.9mm/10.4mm Arial,Helvetica,sans-serif;box-sizing:border-box;white-space:pre', [FOOT1])]);
   }
   function label(code) {
     if (G.kit) return kitLabel(code);
@@ -93,7 +93,7 @@
       pg.drawImage(eq, { x: 5 * mm, y: Y(50.8 + 4.2), width: 4.2 * 240 / 180 * mm, height: 4.2 * mm });
       pg.drawText(EQ1, { x: 11.5 * mm, y: Y(50.5 + 2 * 0.85), size: 2 * mm, font: fHB, color: teal }); pg.drawText(EQ2, { x: 11.5 * mm, y: Y(50.5 + 2 * 0.85 + 2.8), size: 2 * mm, font: fHB, color: teal });
       pg.drawRectangle({ x: 0, y: 0, width: W * mm, height: 10.4 * mm, color: teal });
-      fitLine(pg, FOOT1, fH, 2.5, 50, 61.1, wht, 92); fitLine(pg, FOOT2, fH, 2.5, 50, 65.1, wht, 92);
+      fitLine(pg, FOOT1, fHB, 2.9, 50, 59.6 + (10.4 - 2.9 * 0.8) / 2 - 2.9 * 0.1 - 0.3, wht, 90);
     });
     return doc.save();
   }
