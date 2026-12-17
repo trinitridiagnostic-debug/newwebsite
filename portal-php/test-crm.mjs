@@ -87,6 +87,17 @@ try {
   // summary
   r = await call('GET', '/staff/crm/summary', { token: MG }); ok(r.j.total >= 7 && r.j.by_source.justdial >= 1 && r.j.today >= 7, 'summary counts');
   r = await call('GET', '/staff/crm/summary', { token: TC1 }); ok(r.j.total === 1, 'telecaller summary is only their own');
+  // insights
+  r = await call('GET', '/staff/crm/insights?days=30', { token: MG }); const ins = r.j;
+  ok(r.s === 200 && ins.wide && ins.totals.leads >= 5, 'manager gets insights');
+  ok(ins.by_source.reduce((a, x) => a + x.leads, 0) === ins.totals.leads && Object.values(ins.by_status).reduce((a, b) => a + b, 0) === ins.totals.leads, 'source and status splits add up to the lead total');
+  ok(ins.daily.length === 30 && ins.daily.reduce((a, d) => a + d.leads, 0) === ins.totals.leads, 'daily series covers 30 days and adds up');
+  ok(ins.assignees.reduce((a, x) => a + x.assigned, 0) === ins.totals.leads && ins.assignees.every((x) => x.by_status && 'notes' in x), 'telecaller-wise rows add up');
+  r = await call('GET', '/staff/crm/insights?days=7', { token: MG }); ok(r.j.days === 7 && r.j.daily.length === 7, 'range of 7 days');
+  r = await call('GET', '/staff/crm/insights?days=30', { token: TC1 }); ok(r.s === 200 && r.j.wide === false && r.j.totals.leads === 1 && r.j.assignees.length <= 1, 'telecaller sees only their own insights');
+  r = await call('GET', `/staff/crm/insights?days=30&assignee=${tc2}`, { token: TC1 }); ok(r.j.totals.leads === 1, 'telecaller cannot peek at another assignee');
+  r = await call('GET', `/staff/crm/insights?days=30&assignee=${tc1}`, { token: MG }); ok(r.j.totals.leads === 1 && r.j.assignees.length === 1, 'manager can filter one telecaller');
+  ok((await call('GET', '/staff/crm/insights', { token: A })).s === 200, 'super admin gets insights');
   // disabling a telecaller releases open leads
   r = await call('POST', `/staff/crm/users/${tc1}`, { token: TL, body: { active: false } }); ok(r.s === 200 && r.j.user.active === false, 'team leader disables own telecaller');
   ok((await call('POST', `/staff/crm/users/${tc2}`, { token: TL, body: { active: false } })).s === 404, 'team leader cannot manage another team');

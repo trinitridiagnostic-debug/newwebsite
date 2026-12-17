@@ -135,6 +135,47 @@ function crmRoutes($path, $m, $s) {
     $won = one("SELECT COUNT(*) AS n FROM leads WHERE $w AND status='booked' AND updated>=?", array_merge($p, [$m0]))['n'];
     out(['by_status' => $by, 'by_source' => $src, 'today' => (int)$new, 'due' => (int)$due, 'unassigned' => (int)$unas, 'booked_month' => (int)$won, 'total' => array_sum($by)]);
   }
+  if ($path === '/staff/crm/insights' && $m === 'GET') {
+    list($w, $p) = crmScope($s); $days = in_array((int)($_GET['days'] ?? 30), [7, 30, 90], true) ? (int)$_GET['days'] : 30;
+    $wide = staff_can($s, 'crm_all') || staff_can($s, 'crm_team'); $who = $wide ? (string)($_GET['assignee'] ?? '') : '';
+    if ($who === 'none') { $w .= " AND (assigned_to IS NULL OR assigned_to='')"; } elseif ($who !== '') { $w .= ' AND assigned_to=?'; $p[] = $who; }
+    $ist = new DateTimeZone('Asia/Kolkata'); $t0 = (new DateTime('today', $ist))->getTimestamp() * 1000; $from = $t0 - ($days - 1) * 86400000; $now = nowms();
+    $day = function ($ms) use ($ist) { return (new DateTime('@' . intdiv((int)$ms, 1000)))->setTimezone($ist)->format('Y-m-d'); };
+    $closed = ['booked', 'not_interested', 'wrong_number', 'lost'];
+    $leads = all("SELECT id, source, status, assigned_to, created, updated, next_follow FROM leads WHERE $w AND created>=?", array_merge($p, [$from]));
+    $ids = []; foreach ($leads as $l) $ids[$l['id']] = 1;
+    $logs = all("SELECT lead_id, staff_id, kind, created FROM lead_log WHERE staff_id IS NOT NULL AND created>=? AND lead_id IN (SELECT id FROM leads WHERE $w)", array_merge([$from], $p));
+    $first = []; foreach (all("SELECT lead_id, MIN(created) AS c FROM lead_log WHERE staff_id IS NOT NULL AND kind IN ('note','status','follow') GROUP BY lead_id") as $r) $first[$r['lead_id']] = (int)$r['c'];
+    $names = []; foreach (all('SELECT id, name, role FROM staff') as $r) $names[$r['id']] = $r;
+    $daily = []; for ($i = 0; $i < $days; $i++) { $d = $day($from + $i * 86400000 + 3600000); $daily[$d] = ['d' => $d, 'leads' => 0, 'booked' => 0, 'notes' => 0, 'status' => 0, 'assigned' => 0]; }
+    $st = array_fill_keys(CRM_STATUSES, 0); $srcs = []; $asg = []; $ss = [];
+    $tot = ['leads' => 0, 'open' => 0, 'booked' => 0, 'untouched' => 0, 'overdue' => 0, 'unassigned' => 0, 'notes' => 0, 'status_changes' => 0, 'assignments' => 0];
+    foreach ($leads as $l) {
+      $tot['leads']++; $isOpen = !in_array($l['status'], $closed, true); if ($isOpen) $tot['open']++; if ($l['status'] === 'booked') $tot['booked']++;
+      if ($isOpen && $l['next_follow'] !== null && (int)$l['next_follow'] < $now) $tot['overdue']++;
+      if ($isOpen && ($l['assigned_to'] === null || $l['assigned_to'] === '')) $tot['unassigned']++;
+      if (!isset($first[$l['id']])) $tot['untouched']++;
+      $st[$l['status']] = ($st[$l['status']] ?? 0) + 1; $sk = $l['source'];
+      if (!isset($srcs[$sk])) $srcs[$sk] = ['source' => $sk, 'leads' => 0, 'booked' => 0, 'open' => 0, 'notes' => 0]; $srcs[$sk]['leads']++; if ($l['status'] === 'booked') $srcs[$sk]['booked']++; if ($isOpen) $srcs[$sk]['open']++;
+      $ss[$sk][$l['status']] = ($ss[$sk][$l['status']] ?? 0) + 1;
+      $d = $day($l['created']); if (isset($daily[$d])) $daily[$d]['leads']++;
+      if ($l['status'] === 'booked') { $d = $day($l['updated']); if (isset($daily[$d])) $daily[$d]['booked']++; }
+      $a = (string)($l['assigned_to'] ?? ''); if (!isset($asg[$a])) $asg[$a] = ['id' => $a, 'name' => $a === '' ? 'Not assigned' : ($names[$a]['name'] ?? 'Removed user'), 'role' => $a === '' ? '' : ($names[$a]['role'] ?? ''), 'assigned' => 0, 'open' => 0, 'booked' => 0, 'notes' => 0, 'status_changes' => 0, 'overdue' => 0, 'touch_n' => 0, 'touch_sum' => 0, 'by_status' => array_fill_keys(CRM_STATUSES, 0)];
+      $asg[$a]['assigned']++; $asg[$a]['by_status'][$l['status']]++; if ($isOpen) $asg[$a]['open']++; if ($l['status'] === 'booked') $asg[$a]['booked']++;
+      if ($isOpen && $l['next_follow'] !== null && (int)$l['next_follow'] < $now) $asg[$a]['overdue']++;
+      if (isset($first[$l['id']]) && $first[$l['id']] >= (int)$l['created']) { $asg[$a]['touch_n']++; $asg[$a]['touch_sum'] += min(14 * 86400000, $first[$l['id']] - (int)$l['created']); }
+    }
+    $lead = []; foreach ($leads as $l) $lead[$l['id']] = $l;
+    foreach ($logs as $g) {
+      $l = $lead[$g['lead_id']] ?? null; $d = $day($g['created']);
+      if ($g['kind'] === 'note') { $tot['notes']++; if (isset($daily[$d])) $daily[$d]['notes']++; if ($l) { $srcs[$l['source']]['notes']++; $a = (string)($l['assigned_to'] ?? ''); if (isset($asg[$a])) $asg[$a]['notes']++; } }
+      elseif ($g['kind'] === 'status') { $tot['status_changes']++; if (isset($daily[$d])) $daily[$d]['status']++; if ($l) { $a = (string)($l['assigned_to'] ?? ''); if (isset($asg[$a])) $asg[$a]['status_changes']++; } }
+      elseif ($g['kind'] === 'assign') { $tot['assignments']++; if (isset($daily[$d])) $daily[$d]['assigned']++; }
+    }
+    $srcOut = array_values($srcs); usort($srcOut, function ($x, $y) { return $y['leads'] <=> $x['leads']; });
+    $asgOut = array_values(array_map(function ($a) { $a['avg_first_touch_h'] = $a['touch_n'] ? round($a['touch_sum'] / $a['touch_n'] / 3600000, 1) : null; unset($a['touch_n'], $a['touch_sum']); return $a; }, $asg)); usort($asgOut, function ($x, $y) { return $y['assigned'] <=> $x['assigned']; });
+    out(['days' => $days, 'wide' => $wide, 'totals' => $tot, 'by_status' => $st, 'by_source' => $srcOut, 'source_status' => $ss, 'daily' => array_values($daily), 'assignees' => $asgOut]);
+  }
   if ($path === '/staff/crm/leads' && $m === 'GET') {
     list($w, $p) = crmScope($s); $c = [$w]; $ps = $p;
     $st = (string)($_GET['status'] ?? ''); if ($st === 'open') { $c[] = "status NOT IN ('booked','not_interested','wrong_number','lost')"; } elseif (in_array($st, CRM_STATUSES, true)) { $c[] = 'status=?'; $ps[] = $st; }
