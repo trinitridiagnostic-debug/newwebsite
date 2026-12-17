@@ -29,10 +29,8 @@
       ab('left:20mm;top:14.2mm;width:42mm;font:italic 400 2.3mm/1 Georgia,serif;color:' + KD + ';white-space:nowrap', ['Accurate Results Brisk Dispatch']),
       ab('left:64mm;top:4.5mm;width:31mm;height:8mm;background:' + KT + ';border-radius:1.2mm;color:#fff;font:700 2.9mm/1.15 Arial,Helvetica,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.2mm', ['SAMPLE COLLECTION KIT']),
       ab('left:5mm;right:5mm;top:18.6mm;height:.6mm;background:' + KT, []),
-      ab('left:5mm;top:22mm;width:56mm;height:17mm', [el('div', { style: 'width:100%;height:100%' }, [svg])]),
-      ab('left:5mm;top:40.2mm;width:56mm;text-align:center;font:700 5.6mm/1 Arial,Helvetica,sans-serif;letter-spacing:.7mm;color:#000', [code]),
-      ab('left:65mm;top:22mm;width:30mm;height:24mm;box-sizing:border-box;border:.7mm solid #000', [ab('left:1.4mm;top:1mm;font:400 2.2mm/1 Arial,sans-serif;color:#666', ['Patient name'])]),
-      ab('left:5mm;top:48.6mm;font:400 2.4mm/1 Arial,sans-serif;color:#555', ['Date: ____ / ____ / ________      Collected by: ______________________']),
+      ab('left:15mm;top:23mm;width:70mm;height:19mm', [el('div', { style: 'width:100%;height:100%' }, [svg])]),
+      ab('left:5mm;top:43.6mm;width:90mm;text-align:center;font:700 6.6mm/1 Arial,Helvetica,sans-serif;letter-spacing:.9mm;color:#000', [code]),
       el('img', { src: 'eqas-icon.png', alt: '', style: 'position:absolute;left:5mm;top:53.2mm;height:4.2mm;width:auto' }),
       ab('left:11mm;top:52.9mm;font:700 2mm/1.4 Arial,Helvetica,sans-serif;color:' + KT + ';white-space:nowrap', [EQ1, el('br'), EQ2]),
       ab('left:0;right:0;top:59.6mm;height:10.4mm;background:' + KT + ';color:#fff;text-align:center;font:400 2.5mm/1.5 Arial,Helvetica,sans-serif;padding-top:1.3mm;box-sizing:border-box;white-space:nowrap', [FOOT1, el('br'), FOOT2])]);
@@ -69,18 +67,15 @@
     function centre(pg, txt, font, size, x, w, top, color, track) { var s = size * mm, tw = font.widthOfTextAtSize(txt, s) + (track || 0) * mm * (txt.length - 1), cx = (x + w / 2) * mm - tw / 2; for (var i = 0; i < txt.length; i++) { pg.drawText(txt[i], { x: cx, y: Y(top + size * 0.8), size: s, font: font, color: color }); cx += font.widthOfTextAtSize(txt[i], s) + (track || 0) * mm; } }
     function fitLine(pg, txt, font, size, cxmm, top, color, maxw) { var s = size * mm, tw = font.widthOfTextAtSize(txt, s); if (tw > maxw * mm) { s = s * maxw * mm / tw; tw = maxw * mm; } pg.drawText(txt, { x: cxmm * mm - tw / 2, y: Y(top + size * 0.8), size: s, font: font, color: color }); }
     codes.forEach(function (code) {
-      var pg = doc.addPage([W * mm, H * mm]), enc = {}; window.JsBarcode(enc, code, { format: 'CODE128', displayValue: false }); var bits = enc.encodings.map(function (e) { return e.data; }).join(''), mod = 56 / bits.length;
+      var pg = doc.addPage([W * mm, H * mm]), enc = {}; window.JsBarcode(enc, code, { format: 'CODE128', displayValue: false }); var bits = enc.encodings.map(function (e) { return e.data; }).join(''), mod = 70 / bits.length;
       pg.drawImage(logo, { x: 5 * mm, y: Y(3 + 13), width: 13 * 272 / 262 * mm, height: 13 * mm });
       tracked(pg, 'TRINETRI', fHB, 7.4, 20, 2.6, 0.35, dark); tracked(pg, 'DIAGNOSTICS', fH, 3.5, 20, 10.6, 1, teal);
       pg.drawText('Accurate Results Brisk Dispatch', { x: 20 * mm, y: Y(14.2 + 2.3 * 0.8), size: 2.3 * mm, font: fTI, color: dark });
       pg.drawRectangle({ x: 64 * mm, y: Y(4.5 + 8), width: 31 * mm, height: 8 * mm, color: teal, borderRadius: 1.2 * mm });
       centre(pg, 'SAMPLE', fHB, 2.9, 64, 31, 5.1, wht, 0.2); centre(pg, 'COLLECTION KIT', fHB, 2.9, 64, 31, 8.4, wht, 0.2);
       pg.drawRectangle({ x: 5 * mm, y: Y(18.6 + 0.6), width: 90 * mm, height: 0.6 * mm, color: teal });
-      for (var i = 0; i < bits.length; i++) if (bits[i] === '1') { var j = i; while (j < bits.length && bits[j] === '1') j++; pg.drawRectangle({ x: (5 + i * mod) * mm, y: Y(22 + 17), width: (j - i) * mod * mm, height: 17 * mm, color: blk, borderWidth: 0 }); i = j - 1; }
-      centre(pg, code, fHB, 5.6, 5, 56, 40.2, blk, 0.7);
-      pg.drawRectangle({ x: 65.35 * mm, y: Y(22 + 24) + 0.35 * mm, width: 29.3 * mm, height: 23.3 * mm, borderColor: blk, borderWidth: 0.7 * mm });
-      pg.drawText('Patient name', { x: 66.4 * mm, y: Y(23 + 2.2 * 0.8), size: 2.2 * mm, font: fH, color: gry });
-      pg.drawText('Date: ____ / ____ / ________      Collected by: ______________________', { x: 5 * mm, y: Y(48.6 + 2.4 * 0.8), size: 2.4 * mm, font: fH, color: gry });
+      for (var i = 0; i < bits.length; i++) if (bits[i] === '1') { var j = i; while (j < bits.length && bits[j] === '1') j++; pg.drawRectangle({ x: (15 + i * mod) * mm, y: Y(23 + 19), width: (j - i) * mod * mm, height: 19 * mm, color: blk, borderWidth: 0 }); i = j - 1; }
+      centre(pg, code, fHB, 6.6, 5, 90, 43.6, blk, 0.9);
       pg.drawImage(eq, { x: 5 * mm, y: Y(53.2 + 4.2), width: 4.2 * 240 / 180 * mm, height: 4.2 * mm });
       pg.drawText(EQ1, { x: 11.5 * mm, y: Y(52.9 + 2 * 0.85), size: 2 * mm, font: fHB, color: teal }); pg.drawText(EQ2, { x: 11.5 * mm, y: Y(52.9 + 2 * 0.85 + 2.8), size: 2 * mm, font: fHB, color: teal });
       pg.drawRectangle({ x: 0, y: 0, width: W * mm, height: 10.4 * mm, color: teal });
@@ -135,7 +130,7 @@
       var n = parseInt(cnt.value, 10); if (!(n >= 1 && n <= 500)) { say(ms, 'Enter a number from 1 to 500.', 'err'); return; } go.disabled = true; say(ms, 'Generating...', 'info');
       api('POST', '/staff/barcodes/generate', { count: n }).then(function (r) { say(ms, n + ' unique barcodes created. Opening print...', 'ok'); lastCodes = r.codes; pdfBtn.hidden = false; showPrev(r.codes); loadHist(); return printSheet(r.codes, mode.value); }).then(function () { go.disabled = false; say(ms, '', ''); }).catch(function (e) { go.disabled = false; say(ms, e.message, 'err'); });
     } });
-    page.appendChild(el('div', 'card', [el('h2', { text: 'Barcode labels: vials and kit packet' }), el('p', { class: 'note', text: 'Each label gets a random unique code (TR + 6 digits) as a Code 128 barcode, with the Trinetri logo and a blank box to write the customer name. Choose a vial label, or the KIT PACKET label (logo, address, phone, EQAS / ISO line) for the bag that holds the vials. Stick it on; the phlebo app and your scanner read it.' }),
+    page.appendChild(el('div', 'card', [el('h2', { text: 'Barcode labels: vials and kit packet' }), el('p', { class: 'note', text: 'Each label gets a random unique code (TR + 6 digits) as a Code 128 barcode, with the Trinetri logo and a blank box to write the customer name on the vial labels. Choose a vial label, or the KIT PACKET label (logo, address, phone, EQAS / ISO line) for the bag that holds the vials. Stick it on; the phlebo app and your scanner read it.' }),
       el('div', 'form2', [fld('How many labels', cnt), fld('Label shape', shp), fld('Print on', mode)]), el('div', null, [go, pdfBtn]), ms,
       setup]));
     function setupTxt() { setup.textContent = 'Printer setup (once): in the TSC TE244 printing preferences, make a Stock with width ' + W + ' mm and height ' + H + ' mm (labels with gaps). In the print window choose the TE244, Paper size ' + W + 'x' + H + ', Margins None, Scale 100%. If a print comes out blank or cut, use the PDF button and print the PDF at Actual size.'; }
