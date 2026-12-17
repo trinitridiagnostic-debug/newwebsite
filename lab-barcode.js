@@ -24,7 +24,7 @@
     if (KH) return KH; var X0 = 20, d = { tl: X0, dl: X0, al: X0, track: 1 };
     try {
       var c = document.createElement('canvas').getContext('2d'), M = function (font, txt) { c.font = font; var m = c.measureText(txt); return { l: -m.actualBoundingBoxLeft, w: m.actualBoundingBoxRight + m.actualBoundingBoxLeft }; };
-      var t = M('bold 200px Arial, Helvetica, sans-serif', 'TRINETRI'), k1 = 7.4 / 200, g = M('200px Arial, Helvetica, sans-serif', 'DIAGNOSTICS'), k2 = 3.5 / 200, a = M('italic 200px Georgia, serif', 'Accurate'), k3 = 2.3 / 200;
+      var t = M('bold 200px Arial, Helvetica, sans-serif', 'TRINETRI'), k1 = 7.4 / 200, g = M('200px Arial, Helvetica, sans-serif', 'DIAGNOSTICS'), k2 = 2.8 / 200, a = M('italic 200px Georgia, serif', 'Accurate'), k3 = 2.3 / 200;
       var inkT = t.w * k1 + 0.35 * 7; d.tl = X0 - t.l * k1; d.dl = X0 - g.l * k2; d.al = X0 - a.l * k3; d.track = (inkT - g.w * k2) / 10; if (!(d.track > 0 && d.track < 3)) d.track = 1;
     } catch (e) { }
     return (KH = d);
@@ -37,7 +37,7 @@
     return el('div', { class: 'bc-label kit', style: 'width:100mm;height:70mm' }, [
       el('img', { src: 'icon.png', alt: '', style: 'position:absolute;left:5mm;top:3mm;height:13mm;width:auto' }),
       ab('left:' + kh.tl + 'mm;top:2.6mm;width:42mm;font:800 7.4mm/1 Arial,Helvetica,sans-serif;letter-spacing:.35mm;white-space:nowrap;color:' + KD, ['TRINETRI']),
-      ab('left:' + kh.dl + 'mm;top:10.6mm;width:42mm;font:400 3.5mm/1 Arial,Helvetica,sans-serif;letter-spacing:' + kh.track + 'mm;white-space:nowrap;color:' + KT, ['DIAGNOSTICS']),
+      ab('left:' + kh.dl + 'mm;top:11mm;width:42mm;font:400 2.8mm/1 Arial,Helvetica,sans-serif;letter-spacing:' + kh.track + 'mm;white-space:nowrap;color:' + KT, ['DIAGNOSTICS']),
       ab('left:' + kh.al + 'mm;top:14.2mm;width:42mm;font:italic 400 2.3mm/1 Georgia,serif;color:' + KD + ';white-space:nowrap', ['Accurate Results Brisk Dispatch']),
       ab('left:64mm;top:4.5mm;width:31mm;height:8mm;background:' + KT + ';border-radius:1.2mm;color:#fff;font:700 2.9mm/1.15 Arial,Helvetica,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:.2mm', ['SAMPLE COLLECTION KIT']),
       ab('left:5mm;right:5mm;top:18.6mm;height:.6mm;background:' + KT, []),
@@ -81,7 +81,7 @@
     codes.forEach(function (code) {
       var pg = doc.addPage([W * mm, H * mm]), enc = {}; window.JsBarcode(enc, code, { format: 'CODE128', displayValue: false }); var bits = enc.encodings.map(function (e) { return e.data; }).join(''), mod = 70 / bits.length;
       pg.drawImage(logo, { x: 5 * mm, y: Y(3 + 13), width: 13 * 272 / 262 * mm, height: 13 * mm });
-      var kh = kitHead(); tracked(pg, 'TRINETRI', fHB, 7.4, kh.tl, 2.6, 0.35, dark); tracked(pg, 'DIAGNOSTICS', fH, 3.5, kh.dl, 10.6, kh.track, teal);
+      var kh = kitHead(); tracked(pg, 'TRINETRI', fHB, 7.4, kh.tl, 2.6, 0.35, dark); tracked(pg, 'DIAGNOSTICS', fH, 2.8, kh.dl, 11, kh.track, teal);
       pg.drawText('Accurate Results Brisk Dispatch', { x: kh.al * mm, y: Y(14.2 + 2.3 * 0.8), size: 2.3 * mm, font: fTI, color: dark });
       pg.drawRectangle({ x: 64 * mm, y: Y(4.5 + 8), width: 31 * mm, height: 8 * mm, color: teal, borderRadius: 1.2 * mm });
       centre(pg, 'SAMPLE', fHB, 2.9, 64, 31, 5.1, wht, 0.2); centre(pg, 'COLLECTION KIT', fHB, 2.9, 64, 31, 8.4, wht, 0.2);
