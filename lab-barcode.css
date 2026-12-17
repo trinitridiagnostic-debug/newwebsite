@@ -8,6 +8,7 @@
 .bc-logo{height:9.5mm;width:auto;display:block}
 .bc-brand{font:800 7.6mm/1 Georgia,"Times New Roman",serif;color:#1b2b4b;white-space:nowrap}
 .bc-box{position:absolute;left:38mm;top:16mm;width:34mm;height:30mm;box-sizing:border-box;border:.8mm solid #000}
+.bc-label.kit svg{display:block;width:100%;height:100%}
 .bc-prev{display:flex;gap:12px;flex-wrap:wrap}
 #bc-print{display:none}
 @media print{
