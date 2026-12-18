@@ -8,9 +8,21 @@ const CRM_ROLES = ['telecaller', 'marketing', 'teamlead', 'manager'];
 
 function crmSetting($k, $def = '') { $r = one('SELECT v FROM crm_settings WHERE k=?', [$k]); return $r ? (string)$r['v'] : $def; }
 function crmSet($k, $v) { if (one('SELECT 1 AS x FROM crm_settings WHERE k=?', [$k])) q('UPDATE crm_settings SET v=? WHERE k=?', [(string)$v, $k]); else q('INSERT INTO crm_settings (k, v) VALUES (?,?)', [$k, (string)$v]); }
+/* statuses and sources: the built-in ones plus the ones the lab adds (kept in crm_settings as JSON) */
+const CRM_STATUS_LABELS = ['new' => 'New', 'contacted' => 'Contacted', 'interested' => 'Interested', 'follow_up' => 'Follow-up', 'booked' => 'Booked', 'not_interested' => 'Not interested', 'wrong_number' => 'Wrong number', 'lost' => 'Lost'];
+const CRM_SOURCE_LABELS = ['facebook' => 'Facebook', 'instagram' => 'Instagram', 'whatsapp' => 'WhatsApp', 'justdial' => 'Justdial', 'website' => 'Website', 'excel' => 'Excel upload', 'manual' => 'Manual', 'referral' => 'Referral', 'walkin' => 'Walk-in', 'other' => 'Other'];
+function crmCustom($k) { $a = json_decode(crmSetting($k, '[]'), true); return is_array($a) ? $a : []; }
+function crmStatusList() { $o = []; foreach (CRM_STATUS_LABELS as $k => $l) $o[] = ['key' => $k, 'label' => $l, 'closed' => in_array($k, CRM_CLOSED, true), 'builtin' => true]; foreach (crmCustom('custom_statuses') as $x) $o[] = ['key' => $x['key'], 'label' => $x['label'], 'closed' => !empty($x['closed']), 'builtin' => false]; return $o; }
+function crmSourceList() { $o = []; foreach (CRM_SOURCE_LABELS as $k => $l) $o[] = ['key' => $k, 'label' => $l, 'builtin' => true]; foreach (crmCustom('custom_sources') as $x) $o[] = ['key' => $x['key'], 'label' => $x['label'], 'builtin' => false]; return $o; }
+function crmStatusKeys() { return array_column(crmStatusList(), 'key'); }
+function crmSourceKeys() { return array_column(crmSourceList(), 'key'); }
+function crmClosedKeys() { return array_column(array_filter(crmStatusList(), function ($x) { return $x['closed']; }), 'key'); }
+function crmClosedSql($col = 'status') { return "$col IN ('" . implode("','", crmClosedKeys()) . "')"; }
+function crmOpenSql($col = 'status') { return "$col NOT IN ('" . implode("','", crmClosedKeys()) . "')"; }
+function crmSlug($label, $taken) { $k = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower($label)), '_'); $k = substr($k, 0, 20); if ($k === '' || !preg_match('/^[a-z]/', $k)) $k = 'x' . strtolower(rnd(4)); $b = $k; $i = 2; while (in_array($k, $taken, true)) $k = $b . '_' . $i++; return $k; }
 function crmKey() { $k = crmSetting('intake_key'); if ($k === '') { $k = rnd(18); crmSet('intake_key', $k); } return $k; }
 function crmMobile($v) { $d = preg_replace('/\D/', '', (string)$v); if (strlen($d) > 10) $d = substr($d, -10); return preg_match('/^[6-9]\d{9}$/', $d) ? $d : ''; }
-function crmSource($v) { $v = strtolower(trim((string)$v)); $map = ['fb' => 'facebook', 'insta' => 'instagram', 'ig' => 'instagram', 'wa' => 'whatsapp', 'jd' => 'justdial', 'just dial' => 'justdial', 'web' => 'website', 'walk-in' => 'walkin', 'walk in' => 'walkin']; $v = $map[$v] ?? $v; return in_array($v, CRM_SOURCES, true) ? $v : 'other'; }
+function crmSource($v) { $v = strtolower(trim((string)$v)); $map = ['fb' => 'facebook', 'insta' => 'instagram', 'ig' => 'instagram', 'wa' => 'whatsapp', 'jd' => 'justdial', 'just dial' => 'justdial', 'web' => 'website', 'walk-in' => 'walkin', 'walk in' => 'walkin']; $v = $map[$v] ?? $v; $keys = crmSourceKeys(); if (in_array($v, $keys, true)) return $v; foreach (crmSourceList() as $x) if (strtolower($x['label']) === $v) return $x['key']; return 'other'; }
 function crmLog($lid, $sid, $kind, $text) { q('INSERT INTO lead_log (lead_id, staff_id, kind, text, created) VALUES (?,?,?,?,?)', [$lid, $sid, $kind, clean($text, 500), nowms()]); }
 
 /* which leads a person may see */
@@ -35,7 +47,7 @@ function crmTeamMembers($s) { return all("SELECT id FROM staff WHERE team_lead=?
 /* round robin: the active telecaller with the fewest open leads */
 function crmAutoAssign() {
   if (crmSetting('auto_assign', '0') !== '1') return null;
-  $row = one("SELECT s.id, (SELECT COUNT(*) FROM leads l WHERE l.assigned_to=s.id AND l.status NOT IN ('booked','not_interested','wrong_number','lost')) AS n FROM staff s WHERE s.role='telecaller' AND s.active=1 ORDER BY n ASC, s.created ASC LIMIT 1");
+  $row = one("SELECT s.id, (SELECT COUNT(*) FROM leads l WHERE l.assigned_to=s.id AND l." . crmOpenSql('status') . ") AS n FROM staff s WHERE s.role='telecaller' AND s.active=1 ORDER BY n ASC, s.created ASC LIMIT 1");
   return $row ? $row['id'] : null;
 }
 
@@ -116,7 +128,7 @@ function crmFromWhatsApp($payload) {
 }
 
 /* ---------- staff-side routes ---------- */
-function crmUserView($u) { $n = one("SELECT COUNT(*) AS n FROM leads WHERE assigned_to=? AND status NOT IN ('booked','not_interested','wrong_number','lost')", [$u['id']]); $tl = !empty($u['team_lead']) ? one('SELECT name FROM staff WHERE id=?', [$u['team_lead']]) : null;
+function crmUserView($u) { $n = one("SELECT COUNT(*) AS n FROM leads WHERE assigned_to=? AND " . crmOpenSql('status') . "", [$u['id']]); $tl = !empty($u['team_lead']) ? one('SELECT name FROM staff WHERE id=?', [$u['team_lead']]) : null;
   return ['id' => $u['id'], 'name' => $u['name'], 'username' => $u['username'], 'role' => $u['role'], 'active' => (int)$u['active'] === 1, 'team_lead' => $u['team_lead'] ?: null, 'team_lead_name' => $tl ? $tl['name'] : '', 'open' => (int)$n['n'], 'mobile' => (string)($u['mobile'] ?? '')]; }
 function crmCreatableRoles($s) { if ($s['role'] === 'admin') return CRM_ROLES; if (staff_can($s, 'crm_staff') && $s['role'] === 'manager') return ['telecaller', 'marketing', 'teamlead']; if (staff_can($s, 'crm_staff') && $s['role'] === 'teamlead') return ['telecaller']; return []; }
 function crmCanManageUser($s, $u) { if (!in_array($u['role'], CRM_ROLES, true)) return false; if ($s['role'] === 'admin') return true; if ($s['role'] === 'manager') return $u['role'] !== 'manager'; if ($s['role'] === 'teamlead') return $u['role'] === 'telecaller' && $u['team_lead'] === $s['id']; return false; }
@@ -130,8 +142,8 @@ function crmRoutes($path, $m, $s) {
     $src = []; foreach (all("SELECT source, COUNT(*) AS n FROM leads WHERE $w GROUP BY source", $p) as $r) $src[$r['source']] = (int)$r['n'];
     $ist = new DateTimeZone('Asia/Kolkata'); $t0 = (new DateTime('today', $ist))->getTimestamp() * 1000; $t1 = $t0 + 86400000; $m0 = (new DateTime('first day of this month 00:00', $ist))->getTimestamp() * 1000;
     $new = one("SELECT COUNT(*) AS n FROM leads WHERE $w AND created>=?", array_merge($p, [$t0]))['n'];
-    $due = one("SELECT COUNT(*) AS n FROM leads WHERE $w AND next_follow IS NOT NULL AND next_follow<? AND status NOT IN ('booked','not_interested','wrong_number','lost')", array_merge($p, [$t1]))['n'];
-    $unas = one("SELECT COUNT(*) AS n FROM leads WHERE $w AND (assigned_to IS NULL OR assigned_to='') AND status NOT IN ('booked','not_interested','wrong_number','lost')", $p)['n'];
+    $due = one("SELECT COUNT(*) AS n FROM leads WHERE $w AND next_follow IS NOT NULL AND next_follow<? AND " . crmOpenSql('status') . "", array_merge($p, [$t1]))['n'];
+    $unas = one("SELECT COUNT(*) AS n FROM leads WHERE $w AND (assigned_to IS NULL OR assigned_to='') AND " . crmOpenSql('status') . "", $p)['n'];
     $won = one("SELECT COUNT(*) AS n FROM leads WHERE $w AND status='booked' AND updated>=?", array_merge($p, [$m0]))['n'];
     out(['by_status' => $by, 'by_source' => $src, 'today' => (int)$new, 'due' => (int)$due, 'unassigned' => (int)$unas, 'booked_month' => (int)$won, 'total' => array_sum($by)]);
   }
@@ -141,14 +153,14 @@ function crmRoutes($path, $m, $s) {
     if ($who === 'none') { $w .= " AND (assigned_to IS NULL OR assigned_to='')"; } elseif ($who !== '') { $w .= ' AND assigned_to=?'; $p[] = $who; }
     $ist = new DateTimeZone('Asia/Kolkata'); $t0 = (new DateTime('today', $ist))->getTimestamp() * 1000; $from = $t0 - ($days - 1) * 86400000; $now = nowms();
     $day = function ($ms) use ($ist) { return (new DateTime('@' . intdiv((int)$ms, 1000)))->setTimezone($ist)->format('Y-m-d'); };
-    $closed = ['booked', 'not_interested', 'wrong_number', 'lost'];
+    $closed = crmClosedKeys();
     $leads = all("SELECT id, source, status, assigned_to, created, updated, next_follow FROM leads WHERE $w AND created>=?", array_merge($p, [$from]));
     $ids = []; foreach ($leads as $l) $ids[$l['id']] = 1;
     $logs = all("SELECT lead_id, staff_id, kind, created FROM lead_log WHERE staff_id IS NOT NULL AND created>=? AND lead_id IN (SELECT id FROM leads WHERE $w)", array_merge([$from], $p));
     $first = []; foreach (all("SELECT lead_id, MIN(created) AS c FROM lead_log WHERE staff_id IS NOT NULL AND kind IN ('note','status','follow') GROUP BY lead_id") as $r) $first[$r['lead_id']] = (int)$r['c'];
     $names = []; foreach (all('SELECT id, name, role FROM staff') as $r) $names[$r['id']] = $r;
     $daily = []; for ($i = 0; $i < $days; $i++) { $d = $day($from + $i * 86400000 + 3600000); $daily[$d] = ['d' => $d, 'leads' => 0, 'booked' => 0, 'notes' => 0, 'status' => 0, 'assigned' => 0]; }
-    $st = array_fill_keys(CRM_STATUSES, 0); $srcs = []; $asg = []; $ss = [];
+    $st = array_fill_keys(crmStatusKeys(), 0); $srcs = []; $asg = []; $ss = [];
     $tot = ['leads' => 0, 'open' => 0, 'booked' => 0, 'untouched' => 0, 'overdue' => 0, 'unassigned' => 0, 'notes' => 0, 'status_changes' => 0, 'assignments' => 0];
     foreach ($leads as $l) {
       $tot['leads']++; $isOpen = !in_array($l['status'], $closed, true); if ($isOpen) $tot['open']++; if ($l['status'] === 'booked') $tot['booked']++;
@@ -160,28 +172,30 @@ function crmRoutes($path, $m, $s) {
       $ss[$sk][$l['status']] = ($ss[$sk][$l['status']] ?? 0) + 1;
       $d = $day($l['created']); if (isset($daily[$d])) $daily[$d]['leads']++;
       if ($l['status'] === 'booked') { $d = $day($l['updated']); if (isset($daily[$d])) $daily[$d]['booked']++; }
-      $a = (string)($l['assigned_to'] ?? ''); if (!isset($asg[$a])) $asg[$a] = ['id' => $a, 'name' => $a === '' ? 'Not assigned' : ($names[$a]['name'] ?? 'Removed user'), 'role' => $a === '' ? '' : ($names[$a]['role'] ?? ''), 'assigned' => 0, 'open' => 0, 'booked' => 0, 'notes' => 0, 'status_changes' => 0, 'overdue' => 0, 'touch_n' => 0, 'touch_sum' => 0, 'by_status' => array_fill_keys(CRM_STATUSES, 0)];
+      $a = (string)($l['assigned_to'] ?? ''); if (!isset($asg[$a])) $asg[$a] = ['id' => $a, 'name' => $a === '' ? 'Not assigned' : ($names[$a]['name'] ?? 'Removed user'), 'role' => $a === '' ? '' : ($names[$a]['role'] ?? ''), 'assigned' => 0, 'open' => 0, 'booked' => 0, 'notes' => 0, 'status_changes' => 0, 'overdue' => 0, 'touch_n' => 0, 'touch_sum' => 0, 'by_status' => array_fill_keys(crmStatusKeys(), 0)];
       $asg[$a]['assigned']++; $asg[$a]['by_status'][$l['status']]++; if ($isOpen) $asg[$a]['open']++; if ($l['status'] === 'booked') $asg[$a]['booked']++;
       if ($isOpen && $l['next_follow'] !== null && (int)$l['next_follow'] < $now) $asg[$a]['overdue']++;
       if (isset($first[$l['id']]) && $first[$l['id']] >= (int)$l['created']) { $asg[$a]['touch_n']++; $asg[$a]['touch_sum'] += min(14 * 86400000, $first[$l['id']] - (int)$l['created']); }
     }
     $lead = []; foreach ($leads as $l) $lead[$l['id']] = $l;
+    $agentDaily = []; $mkA = function ($a) use (&$asg, $names) { if (!isset($asg[$a])) $asg[$a] = ['id' => $a, 'name' => $a === '' ? 'Not assigned' : ($names[$a]['name'] ?? 'Removed user'), 'role' => $a === '' ? '' : ($names[$a]['role'] ?? ''), 'assigned' => 0, 'open' => 0, 'booked' => 0, 'notes' => 0, 'status_changes' => 0, 'overdue' => 0, 'touch_n' => 0, 'touch_sum' => 0, 'by_status' => array_fill_keys(crmStatusKeys(), 0)]; };
     foreach ($logs as $g) {
-      $l = $lead[$g['lead_id']] ?? null; $d = $day($g['created']);
-      if ($g['kind'] === 'note') { $tot['notes']++; if (isset($daily[$d])) $daily[$d]['notes']++; if ($l) { $srcs[$l['source']]['notes']++; $a = (string)($l['assigned_to'] ?? ''); if (isset($asg[$a])) $asg[$a]['notes']++; } }
-      elseif ($g['kind'] === 'status') { $tot['status_changes']++; if (isset($daily[$d])) $daily[$d]['status']++; if ($l) { $a = (string)($l['assigned_to'] ?? ''); if (isset($asg[$a])) $asg[$a]['status_changes']++; } }
+      $l = $lead[$g['lead_id']] ?? null; $d = $day($g['created']); $au = (string)$g['staff_id'];
+      if ($g['kind'] === 'note') { $tot['notes']++; if (isset($daily[$d])) $daily[$d]['notes']++; if ($l) $srcs[$l['source']]['notes']++; $mkA($au); $asg[$au]['notes']++; $agentDaily[$au . '|' . $d][0] = ($agentDaily[$au . '|' . $d][0] ?? 0) + 1; }
+      elseif ($g['kind'] === 'status') { $tot['status_changes']++; if (isset($daily[$d])) $daily[$d]['status']++; $mkA($au); $asg[$au]['status_changes']++; $agentDaily[$au . '|' . $d][1] = ($agentDaily[$au . '|' . $d][1] ?? 0) + 1; }
       elseif ($g['kind'] === 'assign') { $tot['assignments']++; if (isset($daily[$d])) $daily[$d]['assigned']++; }
     }
+    $adOut = []; foreach ($agentDaily as $key => $v) { list($au, $d) = explode('|', $key, 2); $adOut[] = ['id' => $au, 'd' => $d, 'notes' => (int)($v[0] ?? 0), 'status' => (int)($v[1] ?? 0)]; }
     $srcOut = array_values($srcs); usort($srcOut, function ($x, $y) { return $y['leads'] <=> $x['leads']; });
     $asgOut = array_values(array_map(function ($a) { $a['avg_first_touch_h'] = $a['touch_n'] ? round($a['touch_sum'] / $a['touch_n'] / 3600000, 1) : null; unset($a['touch_n'], $a['touch_sum']); return $a; }, $asg)); usort($asgOut, function ($x, $y) { return $y['assigned'] <=> $x['assigned']; });
-    out(['days' => $days, 'wide' => $wide, 'totals' => $tot, 'by_status' => $st, 'by_source' => $srcOut, 'source_status' => $ss, 'daily' => array_values($daily), 'assignees' => $asgOut]);
+    out(['days' => $days, 'wide' => $wide, 'totals' => $tot, 'by_status' => $st, 'by_source' => $srcOut, 'source_status' => $ss, 'daily' => array_values($daily), 'agent_daily' => $adOut, 'assignees' => $asgOut]);
   }
   if ($path === '/staff/crm/leads' && $m === 'GET') {
     list($w, $p) = crmScope($s); $c = [$w]; $ps = $p;
-    $st = (string)($_GET['status'] ?? ''); if ($st === 'open') { $c[] = "status NOT IN ('booked','not_interested','wrong_number','lost')"; } elseif (in_array($st, CRM_STATUSES, true)) { $c[] = 'status=?'; $ps[] = $st; }
-    $so = (string)($_GET['source'] ?? ''); if (in_array($so, CRM_SOURCES, true)) { $c[] = 'source=?'; $ps[] = $so; }
+    $st = (string)($_GET['status'] ?? ''); if ($st === 'open') { $c[] = "" . crmOpenSql('status') . ""; } elseif (in_array($st, crmStatusKeys(), true)) { $c[] = 'status=?'; $ps[] = $st; }
+    $so = (string)($_GET['source'] ?? ''); if (in_array($so, crmSourceKeys(), true)) { $c[] = 'source=?'; $ps[] = $so; }
     $as = (string)($_GET['assignee'] ?? ''); if ($as === 'none') $c[] = "(assigned_to IS NULL OR assigned_to='')"; elseif ($as !== '') { $c[] = 'assigned_to=?'; $ps[] = $as; }
-    if (!empty($_GET['due'])) { $t1 = (new DateTime('tomorrow', new DateTimeZone('Asia/Kolkata')))->getTimestamp() * 1000; $c[] = "next_follow IS NOT NULL AND next_follow<? AND status NOT IN ('booked','not_interested','wrong_number','lost')"; $ps[] = $t1; }
+    if (!empty($_GET['due'])) { $t1 = (new DateTime('tomorrow', new DateTimeZone('Asia/Kolkata')))->getTimestamp() * 1000; $c[] = "next_follow IS NOT NULL AND next_follow<? AND " . crmOpenSql('status') . ""; $ps[] = $t1; }
     $q = trim((string)($_GET['q'] ?? '')); if ($q !== '') { $c[] = '(name LIKE ? OR mobile LIKE ? OR email LIKE ? OR city LIKE ?)'; $lk = '%' . str_replace(['%', '_'], ['', ''], $q) . '%'; array_push($ps, $lk, $lk, $lk, $lk); }
     $where = implode(' AND ', $c); $lim = max(1, min(5000, (int)($_GET['limit'] ?? 50))); $off = max(0, (int)($_GET['offset'] ?? 0));
     $tot = (int)one("SELECT COUNT(*) AS n FROM leads WHERE $where", $ps)['n'];
@@ -215,7 +229,7 @@ function crmRoutes($path, $m, $s) {
     if ($act === 'assign') need($s, 'crm_assign'); elseif ($act === 'delete') need($s, 'crm_delete'); elseif ($act === 'status') {} else throw bad('Unknown action.');
     $to = clean(field($b, 'to'), 32); $stt = (string)field($b, 'status');
     if ($act === 'assign' && $to !== '' && !one("SELECT 1 AS x FROM staff WHERE id=? AND active=1 AND role IN ('telecaller','teamlead','manager')", [$to])) throw bad('Choose a valid person to assign.');
-    if ($act === 'status' && !in_array($stt, CRM_STATUSES, true)) throw bad('Choose a status.');
+    if ($act === 'status' && !in_array($stt, crmStatusKeys(), true)) throw bad('Choose a status.');
     foreach ($ids as $id) {
       $l = null; try { $l = crmLeadScoped($s, $id); } catch (HttpErr $e) { continue; }
       if ($act === 'delete') { q('DELETE FROM lead_log WHERE lead_id=?', [$id]); q('DELETE FROM leads WHERE id=?', [$id]); $n++; continue; }
@@ -251,7 +265,7 @@ function crmRoutes($path, $m, $s) {
     if (array_key_exists('mobile', $b)) { $mob = crmMobile($b['mobile']); if ($mob === '') throw bad('Enter a valid 10-digit mobile number.'); if ($mob !== $l['mobile'] && one('SELECT 1 AS x FROM leads WHERE mobile=? AND id<>?', [$mob, $id])) throw bad('Another lead already has this number.'); $set[] = 'mobile=?'; $pp[] = $mob; }
     if (array_key_exists('source', $b)) { $set[] = 'source=?'; $pp[] = crmSource($b['source']); }
     if (array_key_exists('next_follow', $b)) { $nf = $b['next_follow']; $set[] = 'next_follow=?'; $pp[] = (is_numeric($nf) && (int)$nf > 0) ? (int)$nf : null; if (is_numeric($nf) && (int)$nf > 0) crmLog($id, $s['id'], 'follow', 'Follow-up set for ' . (new DateTime('@' . intdiv((int)$nf, 1000)))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('d-m-Y h:i A')); }
-    if (array_key_exists('status', $b) && $b['status'] !== $l['status']) { if (!in_array($b['status'], CRM_STATUSES, true)) throw bad('Choose a status.'); $set[] = 'status=?'; $pp[] = $b['status']; crmLog($id, $s['id'], 'status', 'Status changed from ' . str_replace('_', ' ', $l['status']) . ' to ' . str_replace('_', ' ', $b['status'])); }
+    if (array_key_exists('status', $b) && $b['status'] !== $l['status']) { if (!in_array($b['status'], crmStatusKeys(), true)) throw bad('Choose a status.'); $set[] = 'status=?'; $pp[] = $b['status']; crmLog($id, $s['id'], 'status', 'Status changed from ' . str_replace('_', ' ', $l['status']) . ' to ' . str_replace('_', ' ', $b['status'])); }
     if ($set) { $set[] = 'updated=?'; $pp[] = nowms(); $pp[] = $id; q('UPDATE leads SET ' . implode(', ', $set) . ' WHERE id=?', $pp); }
     out(['lead' => crmView(one('SELECT * FROM leads WHERE id=?', [$id]))]);
   }
@@ -286,18 +300,40 @@ function crmRoutes($path, $m, $s) {
     $mob = array_key_exists('mobile', $b) ? substr(preg_replace('/\D/', '', (string)$b['mobile']), -10) : (string)($u['mobile'] ?? '');
     q('UPDATE staff SET name=?, active=?, team_lead=?, mobile=? WHERE id=?', [$name, $act, $tl, $mob, $u['id']]);
     if (!empty($b['password'])) { validPassword((string)$b['password']); q('UPDATE staff SET hash=? WHERE id=?', [password_hash((string)$b['password'], PASSWORD_DEFAULT), $u['id']]); }
-    if (!$act) q("UPDATE leads SET assigned_to=NULL WHERE assigned_to=? AND status NOT IN ('booked','not_interested','wrong_number','lost')", [$u['id']]);
+    if (!$act) q("UPDATE leads SET assigned_to=NULL WHERE assigned_to=? AND " . crmOpenSql('status') . "", [$u['id']]);
     out(['user' => crmUserView(one('SELECT * FROM staff WHERE id=?', [$u['id']]))]);
+  }
+  if ($path === '/staff/crm/options' && $m === 'GET') { out(['statuses' => crmStatusList(), 'sources' => crmSourceList()]); }
+  if ($path === '/staff/crm/options' && $m === 'POST') {   /* add your own status or source */
+    need($s, 'crm_settings'); $b = body(); $type = field($b, 'type'); $label = clean(field($b, 'label'), 30);
+    if (mb_strlen($label) < 2) throw bad('Enter a name of at least 2 letters.');
+    if ($type === 'status') {
+      foreach (crmStatusList() as $x) if (mb_strtolower($x['label']) === mb_strtolower($label)) throw bad('There is already a status with this name.');
+      $list = crmCustom('custom_statuses'); if (count($list) >= 20) throw bad('You can add up to 20 statuses.');
+      $list[] = ['key' => crmSlug($label, crmStatusKeys()), 'label' => $label, 'closed' => !empty($b['closed'])]; crmSet('custom_statuses', json_encode($list, JSON_UNESCAPED_UNICODE));
+    } elseif ($type === 'source') {
+      foreach (crmSourceList() as $x) if (mb_strtolower($x['label']) === mb_strtolower($label)) throw bad('There is already a source with this name.');
+      $list = crmCustom('custom_sources'); if (count($list) >= 30) throw bad('You can add up to 30 sources.');
+      $list[] = ['key' => crmSlug($label, crmSourceKeys()), 'label' => $label]; crmSet('custom_sources', json_encode($list, JSON_UNESCAPED_UNICODE));
+    } else throw bad('Choose status or source.');
+    out(['statuses' => crmStatusList(), 'sources' => crmSourceList()], 201);
+  }
+  if ($path === '/staff/crm/options/delete' && $m === 'POST') {
+    need($s, 'crm_settings'); $b = body(); $type = field($b, 'type'); $key = (string)field($b, 'key'); $col = $type === 'status' ? 'status' : 'source'; $set = $type === 'status' ? 'custom_statuses' : 'custom_sources';
+    if ($type !== 'status' && $type !== 'source') throw bad('Choose status or source.');
+    $list = crmCustom($set); $keep = array_values(array_filter($list, function ($x) use ($key) { return $x['key'] !== $key; })); if (count($keep) === count($list)) throw bad('Only statuses and sources you added can be removed.');
+    $n = one("SELECT COUNT(*) AS n FROM leads WHERE $col=?", [$key])['n']; if ((int)$n > 0) throw bad($n . ' lead' . ($n == 1 ? '' : 's') . ' use this ' . $type . '. Change them first.');
+    crmSet($set, json_encode($keep, JSON_UNESCAPED_UNICODE)); out(['statuses' => crmStatusList(), 'sources' => crmSourceList()]);
   }
   if ($path === '/staff/crm/settings' && $m === 'GET') {
     need($s, 'crm_settings'); $c = cfg(); $base = rtrim($c['public_url'], '/') . '/portal-api';
-    out(['intake_key' => crmKey(), 'auto_assign' => crmSetting('auto_assign', '0') === '1', 'base' => $base, 'meta_ready' => $c['meta_page_token'] !== '', 'sources' => CRM_SOURCES]);
+    out(['intake_key' => crmKey(), 'auto_assign' => crmSetting('auto_assign', '0') === '1', 'base' => $base, 'meta_ready' => $c['meta_page_token'] !== '', 'sources' => crmSourceKeys()]);
   }
   if ($path === '/staff/crm/settings' && $m === 'POST') {
     need($s, 'crm_settings'); $b = body();
     if (array_key_exists('auto_assign', $b)) crmSet('auto_assign', $b['auto_assign'] ? '1' : '0');
     if (!empty($b['new_key'])) crmSet('intake_key', rnd(18));
-    $c = cfg(); out(['intake_key' => crmKey(), 'auto_assign' => crmSetting('auto_assign', '0') === '1', 'base' => rtrim($c['public_url'], '/') . '/portal-api', 'meta_ready' => $c['meta_page_token'] !== '', 'sources' => CRM_SOURCES]);
+    $c = cfg(); out(['intake_key' => crmKey(), 'auto_assign' => crmSetting('auto_assign', '0') === '1', 'base' => rtrim($c['public_url'], '/') . '/portal-api', 'meta_ready' => $c['meta_page_token'] !== '', 'sources' => crmSourceKeys()]);
   }
   throw new HttpErr(404, 'Not found');
 }

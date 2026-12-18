@@ -6,29 +6,64 @@
   var ST = [['new', 'New'], ['contacted', 'Contacted'], ['interested', 'Interested'], ['follow_up', 'Follow-up'], ['booked', 'Booked'], ['not_interested', 'Not interested'], ['wrong_number', 'Wrong number'], ['lost', 'Lost']];
   var SRC = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp'], ['justdial', 'Justdial'], ['website', 'Website'], ['excel', 'Excel upload'], ['manual', 'Manual'], ['referral', 'Referral'], ['walkin', 'Walk-in'], ['other', 'Other']];
   var RL = { telecaller: 'Telecaller', marketing: 'Digital marketing', teamlead: 'Team leader', manager: 'Manager', admin: 'Super admin' };
+  var CLOSED = ['booked', 'not_interested', 'wrong_number', 'lost'], PALC = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+  function isClosed(s) { return CLOSED.indexOf(s) >= 0; }
+  function loadOpts(force) {
+    if (L.crmOptsP && !force) return L.crmOptsP;
+    L.crmOptsP = api('GET', '/staff/crm/options').then(function (d) {
+      ST.length = 0; d.statuses.forEach(function (x) { ST.push([x.key, x.label]); }); SRC.length = 0; d.sources.forEach(function (x) { SRC.push([x.key, x.label]); });
+      CLOSED = d.statuses.filter(function (x) { return x.closed; }).map(function (x) { return x.key; }); L.crmOpts = d; return d;
+    }).catch(function () { L.crmOptsP = null; return null; });
+    return L.crmOptsP;
+  }
+  function custClr(k) { var h = 0; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return PALC[h % PALC.length]; }
   function lab(list, k) { for (var i = 0; i < list.length; i++) if (list[i][0] === k) return list[i][1]; return k; }
   function btn(text, cls, fn) { return el('button', { type: 'button', class: 'btn sm ' + (cls || ''), text: text, onclick: fn }); }
   function opts(list, cur, first) { var o = first ? [el('option', { value: '', text: first })] : []; list.forEach(function (x) { o.push(el('option', { value: x[0], text: x[1], selected: x[0] === cur })); }); return o; }
   function ago(ts) { var m = Math.round((Date.now() - ts) / 60000); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; if (m < 1440) return Math.round(m / 60) + ' h ago'; return Math.round(m / 1440) + ' d ago'; }
-  function srcBadge(s) { return el('span', { class: 'lsrc s-' + s, text: lab(SRC, s) }); }
-  function stBadge(s) { return el('span', { class: 'lst st-' + s, text: lab(ST, s) }); }
+  function srcBadge(s) { var c = !CRM_BUILT_SRC[s]; return el('span', { class: 'lsrc s-' + s, text: lab(SRC, s), style: c ? 'background:' + custClr(s) + '22;color:' + custClr(s) : null }); }
+  function stBadge(s) { var c = !CRM_BUILT_ST[s]; return el('span', { class: 'lst st-' + s, text: lab(ST, s), style: c ? 'background:' + custClr(s) + '22;color:' + custClr(s) : null }); }
   function csv(rows) { return rows.map(function (r) { return r.map(function (c) { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n'); }
   function download(name, text) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  var CRM_BUILT_ST = {}, CRM_BUILT_SRC = {}; ST.forEach(function (x) { CRM_BUILT_ST[x[0]] = 1; }); SRC.forEach(function (x) { CRM_BUILT_SRC[x[0]] = 1; });
+  L.crmLoadOpts = loadOpts; L.crmLab = { ST: ST, SRC: SRC, isClosed: isClosed, clr: custClr };
   var people = null;
   function loadPeople() { return people ? Promise.resolve(people) : api('GET', '/staff/crm/users').then(function (d) { people = d; return d; }); }
   function assignable(d) { return d.users.filter(function (u) { return u.active && (u.role === 'telecaller' || u.role === 'teamlead' || u.role === 'manager'); }).map(function (u) { return [u.id, u.name + ' (' + RL[u.role] + ')']; }); }
 
+  function manageOpts(after) {
+    var box = el('div');
+    function draw() {
+      var d = L.crmOpts; box.textContent = '';
+      [['status', 'Statuses', d.statuses], ['source', 'Sources', d.sources]].forEach(function (g) {
+        var inp = el('input', { placeholder: g[0] === 'status' ? 'New status, e.g. Sample collected' : 'New source, e.g. Newspaper ad' }), cl = g[0] === 'status' ? el('input', { type: 'checkbox', style: 'width:auto;margin:0' }) : null, ms = el('span', 'msg');
+        var chips = el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px' }, g[2].map(function (x) {
+          var c = el('span', { class: 'lst', style: 'background:' + (x.builtin ? '#e9eef0' : custClr(x.key) + '22') + ';color:' + (x.builtin ? '#44504f' : custClr(x.key)) }, [x.label + (x.closed ? ' (closed)' : ' ')]);
+          if (!x.builtin) c.appendChild(el('a', { href: '#', 'aria-label': 'Remove ' + x.label, text: '×', style: 'margin-left:4px;text-decoration:none', onclick: function (e) { e.preventDefault(); api('POST', '/staff/crm/options/delete', { type: g[0], key: x.key }).then(function () { return loadOpts(true); }).then(function () { draw(); after && after(); }).catch(function (er) { toast(er.message); }); } }));
+          return c;
+        }));
+        box.appendChild(el('h3', { text: g[1], style: 'margin:8px 0 2px' })); box.appendChild(chips);
+        box.appendChild(el('div', 'row', [inp, cl ? el('label', { style: 'font-size:13px;display:inline-flex;gap:6px;align-items:center;white-space:nowrap' }, [cl, 'Counts as closed']) : null, btn('Add', '', function () {
+          api('POST', '/staff/crm/options', { type: g[0], label: inp.value, closed: cl ? cl.checked : false }).then(function () { return loadOpts(true); }).then(function () { toast(g[1].slice(0, -2).toLowerCase() === 'statu' ? 'Status added' : 'Added'); draw(); after && after(); }).catch(function (er) { say(ms, er.message, 'err'); });
+        }), ms]));
+      });
+      box.appendChild(el('p', { class: 'note', text: 'The grey ones are built in. Only the ones you add can be removed, and only when no lead uses them.' }));
+    }
+    loadOpts(true).then(function () { draw(); modal('Statuses and sources', box, [{ text: 'Done', cls: 'ghost' }]); });
+  }
+  L.crmManageOpts = manageOpts;
+
   /* ======================= LEADS ======================= */
   L.views.crm = function (page, _a, done) {
     var f = { status: '', source: '', assignee: '', q: '', due: false, offset: 0 }, LIM = 50, total = 0, leads = [], sel = {}, statBox = el('div'), listBox = el('div'), barBox = el('div'), pg = el('div', 'row');
-    loadPeople().then(function (pd) {
+    Promise.all([loadPeople(), loadOpts()]).then(function (x) { return x[0]; }).then(function (pd) {
       var canAssign = can('crm_assign'), wide = can('crm_all') || can('crm_team');
       var q = el('input', { type: 'search', placeholder: 'Search name, mobile, city' }), stS = el('select', null, opts(ST, '', 'All statuses').concat([el('option', { value: 'open', text: 'All open' })])), soS = el('select', null, opts(SRC, '', 'All sources')),
         asS = wide ? el('select', null, [el('option', { value: '', text: 'Anyone' }), el('option', { value: 'none', text: 'Not assigned' })].concat(assignable(pd).map(function (x) { return el('option', { value: x[0], text: x[1] }); }))) : null;
       var timer = null; q.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { f.q = q.value; f.offset = 0; load(); }, 300); });
       stS.addEventListener('change', function () { f.status = stS.value; f.offset = 0; load(); }); soS.addEventListener('change', function () { f.source = soS.value; f.offset = 0; load(); }); if (asS) asS.addEventListener('change', function () { f.assignee = asS.value; f.offset = 0; load(); });
       var dueB = btn('Follow-ups due', 'ghost', function () { f.due = !f.due; dueB.className = 'btn sm ' + (f.due ? '' : 'ghost'); f.offset = 0; load(); });
-      var bar = [q, stS, soS, asS, dueB, can('crm_add') ? btn('+ Add lead', '', function () { edit(null, pd); }) : null, can('crm_import') ? btn('Import Excel / CSV', 'ghost', function () { importer(pd); }) : null, btn('Export CSV', 'ghost', exportCsv)].filter(Boolean);
+      var bar = [q, stS, soS, asS, dueB, can('crm_add') ? btn('+ Add lead', '', function () { edit(null, pd); }) : null, can('crm_import') ? btn('Import Excel / CSV', 'ghost', function () { importer(pd); }) : null, btn('Export CSV', 'ghost', exportCsv), btn('Insights', 'ghost', function () { L.go('crminsights'); }), can('crm_settings') ? btn('Statuses & sources', 'ghost', function () { manageOpts(function () { load(); stats(); }); }) : null].filter(Boolean);
       page.appendChild(statBox); page.appendChild(el('div', 'row crmbar', bar)); page.appendChild(barBox); page.appendChild(listBox); page.appendChild(pg);
       function qs(extra) { var p = []; ['status', 'source', 'assignee', 'q'].forEach(function (k) { if (f[k]) p.push(k + '=' + encodeURIComponent(f[k])); }); if (f.due) p.push('due=1'); return p.concat(extra || []).join('&'); }
       function stats() {
@@ -52,7 +87,7 @@
         var now = Date.now(), all = el('input', { type: 'checkbox', 'aria-label': 'Select all' }); all.addEventListener('change', function () { leads.forEach(function (l) { sel[l.id] = all.checked; }); drawList(); drawBar(); });
         var trs = leads.map(function (l) {
           var cb = el('input', { type: 'checkbox', checked: !!sel[l.id], 'aria-label': 'Select ' + l.name }); cb.addEventListener('change', function () { sel[l.id] = cb.checked; drawBar(); }); cb.addEventListener('click', function (e) { e.stopPropagation(); });
-          var fu = l.next_follow ? el('span', { class: 'fu' + (l.next_follow < now && ['booked', 'not_interested', 'wrong_number', 'lost'].indexOf(l.status) < 0 ? ' late' : ''), text: L.fdt(l.next_follow) }) : '-';
+          var fu = l.next_follow ? el('span', { class: 'fu' + (l.next_follow < now && !isClosed(l.status) ? ' late' : ''), text: L.fdt(l.next_follow) }) : '-';
           var tr = el('tr', { class: 'clk', onclick: function () { open(l.id, pd); } }, [el('td', null, [cb]), el('td', null, [el('b', { text: l.name }), el('div', { class: 'note' }, [el('a', { href: 'tel:+91' + l.mobile, text: l.mobile, onclick: function (e) { e.stopPropagation(); } }), ' ', el('a', { href: 'https://wa.me/91' + l.mobile, target: '_blank', rel: 'noopener', text: 'WhatsApp', onclick: function (e) { e.stopPropagation(); } })]), l.interest ? el('div', { class: 'note', text: l.interest }) : null]),
             el('td', null, [srcBadge(l.source), l.campaign ? el('div', { class: 'note', text: l.campaign }) : null]), el('td', null, [stBadge(l.status)]), el('td', { text: l.assignee || 'Not assigned' }), el('td', null, [fu]), el('td', { text: ago(l.created) })]);
           return tr;

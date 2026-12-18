@@ -98,6 +98,20 @@ try {
   r = await call('GET', `/staff/crm/insights?days=30&assignee=${tc2}`, { token: TC1 }); ok(r.j.totals.leads === 1, 'telecaller cannot peek at another assignee');
   r = await call('GET', `/staff/crm/insights?days=30&assignee=${tc1}`, { token: MG }); ok(r.j.totals.leads === 1 && r.j.assignees.length === 1, 'manager can filter one telecaller');
   ok((await call('GET', '/staff/crm/insights', { token: A })).s === 200, 'super admin gets insights');
+  ok(Array.isArray(ins.agent_daily) && ins.agent_daily.some((x) => x.notes > 0), 'insights carry notes per agent per day');
+  ok((await call('POST', '/staff/crm/options', { token: TC1, body: { type: 'status', label: 'Report ready' } })).s === 403, 'telecaller cannot add a status');
+  ok((await call('GET', '/staff/crm/options', { token: TC1 })).j.statuses.length === 8, 'everyone sees the status list');
+  r = await call('POST', '/staff/crm/options', { token: MG, body: { type: 'status', label: 'Sample collected', closed: false } }); ok(r.s === 201 && r.j.statuses.some((x) => x.key === 'sample_collected' && !x.builtin), 'manager adds a status');
+  ok((await call('POST', '/staff/crm/options', { token: MG, body: { type: 'status', label: 'sample collected' } })).s === 400, 'duplicate status name refused');
+  r = await call('POST', '/staff/crm/options', { token: MG, body: { type: 'status', label: 'Do not call', closed: true } }); ok(r.j.statuses.find((x) => x.key === 'do_not_call').closed === true, 'closed status flagged');
+  r = await call('POST', '/staff/crm/options', { token: MG, body: { type: 'source', label: 'Newspaper Ad' } }); ok(r.s === 201 && r.j.sources.some((x) => x.key === 'newspaper_ad'), 'manager adds a source');
+  { const lead = (await call('GET', '/staff/crm/leads', { token: MG })).j.leads[0];
+    r = await call('POST', `/staff/crm/leads/${lead.id}`, { token: MG, body: { status: 'sample_collected', source: 'newspaper_ad' } }); ok(r.s === 200 && r.j.lead.status === 'sample_collected' && r.j.lead.source === 'newspaper_ad', 'a lead can use the new status and source');
+    ok((await call('GET', '/staff/crm/leads?status=sample_collected&source=newspaper_ad', { token: MG })).j.leads.length === 1, 'leads filter by the new status and source');
+    ok((await call('POST', '/staff/crm/options/delete', { token: MG, body: { type: 'status', key: 'sample_collected' } })).s === 400, 'cannot remove a status that leads use');
+    await call('POST', `/staff/crm/leads/${lead.id}`, { token: MG, body: { status: 'contacted', source: 'manual' } });
+    ok((await call('POST', '/staff/crm/options/delete', { token: MG, body: { type: 'status', key: 'sample_collected' } })).s === 200, 'unused custom status can be removed');
+    ok((await call('POST', '/staff/crm/options/delete', { token: MG, body: { type: 'status', key: 'booked' } })).s === 400, 'built-in status cannot be removed'); }
   // disabling a telecaller releases open leads
   r = await call('POST', `/staff/crm/users/${tc1}`, { token: TL, body: { active: false } }); ok(r.s === 200 && r.j.user.active === false, 'team leader disables own telecaller');
   ok((await call('POST', `/staff/crm/users/${tc2}`, { token: TL, body: { active: false } })).s === 404, 'team leader cannot manage another team');
