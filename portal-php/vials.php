@@ -19,6 +19,7 @@ function vialPrefix($o) { $p = strtoupper(preg_replace('/[^A-Za-z]/', '', (strin
 function vialList($oid) { return all('SELECT * FROM vials WHERE order_id=? ORDER BY seq, created', [$oid]); }
 function vialDone($o) {   /* what is still missing before the sample can be marked collected */
   $vs = vialList($o['id']); $miss = [];
+  if (empty($o['kit_barcode'])) $miss[] = 'Kit barcode scan';
   if (empty($o['ph_empty'])) $miss[] = 'Empty vial photo';
   if (!$vs) $miss[] = 'Add at least one vial.';
   foreach ($vs as $v) if ($v['barcode'] === '' || $v['barcode'] === null) $miss[] = $v['vtype'] . ' barcode';
@@ -27,7 +28,7 @@ function vialDone($o) {   /* what is still missing before the sample can be mark
   if (empty($o['parent_code'])) foreach (all("SELECT name FROM orders WHERE parent_code=? AND (ph_status IS NULL OR ph_status<>'collected')", [$o['code']]) as $c) $miss[] = 'Beneficiary ' . $c['name'] . ' not finished';
   return $miss;
 }
-function vialState($o) { $m = vialDone($o); return ['vials' => array_map('vialView', vialList($o['id'])), 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'prefix' => vialPrefix($o), 'missing' => $m, 'complete' => !$m, 'types' => VIAL_TYPES]; }
+function vialState($o) { $m = vialDone($o); return ['vials' => array_map('vialView', vialList($o['id'])), 'kit' => (string)($o['kit_barcode'] ?? ''), 'kit_code' => (string)($o['kit_code'] ?? ''), 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'prefix' => vialPrefix($o), 'missing' => $m, 'complete' => !$m, 'types' => VIAL_TYPES]; }
 function vialOrder($code, $me) {
   $o = one("SELECT * FROM orders WHERE code=? AND kind='home'", [$code]);
   if (!$o || $o['ph_id'] !== $me) throw new HttpErr(404, 'Visit not found.');
@@ -54,8 +55,18 @@ function vialRoutes($path, $m, $s) {
     if ($kind === 'vials' && $vid === 'photo' && $m === 'POST') {   /* ONE photo for all empty vials, ONE for all filled vials */
       $b = body(1500000); $k = field($b, 'kind') === 'filled' ? 'filled' : 'empty'; $col = 'ph_' . $k;
       if ($k === 'filled' && empty($o['ph_empty'])) throw bad('Take the empty vial photo first.');
+      if ($k === 'empty' && empty($o['kit_barcode'])) throw bad('Scan the kit barcode before the empty vial photo.');
       $raw = vialJpeg(field($b, 'image'), $k . ' vial'); $f = vialSave($raw, 'o-' . $o['id'] . '-' . $k); vialUnlink($o[$col]);
       q('UPDATE orders SET ' . $col . '=? WHERE id=?', [$f, $o['id']]); out(vialState(sFresh($o['id'])));
+    }
+    if ($kind === 'vials' && $vid === 'kit' && $m === 'POST') {   /* scan the kit packet barcode first; same 4-character check as a vial */
+      $b = body(); $bc = vialBarcode(field($b, 'barcode')); $c4 = strtoupper(trim((string)field($b, 'code')));
+      if (!preg_match('/^[A-Z]{2}[0-9]{2}$/', $c4)) throw bad('The code is 2 letters and 2 digits, for example ' . vialPrefix($o) . '78.');
+      if (substr($c4, 0, 2) !== vialPrefix($o)) throw bad('The code must start with the first 2 letters of the patient\'s name: ' . vialPrefix($o) . '.');
+      if (substr($bc, -2) !== substr($c4, 2)) throw bad('This kit barcode ends with ' . substr($bc, -2) . ', not ' . substr($c4, 2) . '. Scan the right kit.');
+      if (one('SELECT id FROM orders WHERE kit_barcode=? AND id<>?', [$bc, $o['id']])) throw bad('This kit is already used on another visit. Check the packet.');
+      if (one('SELECT id FROM vials WHERE barcode=?', [$bc])) throw bad('This is a vial barcode, not the kit barcode. Scan the kit packet.');
+      q('UPDATE orders SET kit_barcode=?, kit_code=? WHERE id=?', [$bc, $c4, $o['id']]); out(vialState(sFresh($o['id'])));
     }
     if ($kind === 'vials' && $vid === 'plan' && $m === 'POST') {   /* vials needed for the tests, worked out in the app */
       if (!vialList($o['id'])) { $ts = field(body(), 'types'); $ts = is_array($ts) ? array_slice($ts, 0, 12) : [];
@@ -86,6 +97,7 @@ function vialRoutes($path, $m, $s) {
           if (substr($bc, -2) !== substr($c4, 2)) throw bad('This barcode ends with ' . substr($bc, -2) . ', not ' . substr($c4, 2) . '. Scan the right vial.');
           $sets[] = 'code4=?'; $args[] = $c4;
         }
+        if (one('SELECT id FROM orders WHERE kit_barcode=?', [$bc])) throw bad('This is the kit barcode, not a vial barcode. Scan the vial sticker.');
         $dup = one('SELECT order_id FROM vials WHERE barcode=? AND id<>?', [$bc, $v['id']]);
         if ($dup) throw bad('This barcode is already used on another vial. Check the sticker.'); $sets[] = 'barcode=?'; $args[] = $bc;
       }
@@ -99,7 +111,7 @@ function vialRoutes($path, $m, $s) {
     $o = one('SELECT * FROM orders WHERE code=?', [rawurldecode($r[1])]); if (!$o) throw new HttpErr(404, 'Order not found.');
     if ($r[2] === 'vials' && $m === 'GET') {
       need($s, 'view'); $ph = $o['ph_id'] ? one('SELECT name FROM staff WHERE id=?', [$o['ph_id']]) : null; $vb = !empty($o['sample_ok_by']) ? one('SELECT name FROM staff WHERE id=?', [$o['sample_ok_by']]) : null;
-      out(['vials' => array_map('vialView', vialList($o['id'])), 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'phlebotomist' => $ph ? $ph['name'] : null,
+      out(['kit' => (string)($o['kit_barcode'] ?? ''), 'kit_code' => (string)($o['kit_code'] ?? ''), 'vials' => array_map('vialView', vialList($o['id'])), 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'phlebotomist' => $ph ? $ph['name'] : null,
            'verified_at' => $o['sample_ok'] === null ? null : (int)$o['sample_ok'], 'verified_by' => $vb ? $vb['name'] : null]);
     }
     if ($r[2] === 'vialimg' && $m === 'GET') {

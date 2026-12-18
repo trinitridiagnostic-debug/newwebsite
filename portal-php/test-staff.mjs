@@ -13,6 +13,7 @@ const JPG = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 
 let _bc = 0;
 async function vialsDone(code, token) {
   const b = `/staff/phleb/orders/${code}`; let r = await call('POST', b + '/vials', { token, body: { type: 'EDTA' } }); const id = r.j.vials[r.j.vials.length - 1].id;
+  { const pf = r.j.prefix; await call('POST', b + '/vials/kit', { token, body: { barcode: 'TK' + Date.now().toString(36).toUpperCase() + (++_bc) + '00', code: pf + '00' } }); }
   await call('POST', `${b}/vials/photo`, { token, body: { kind: 'empty', image: JPG } }); await call('POST', `${b}/vials/${id}`, { token, body: { barcode: 'TB' + Date.now().toString(36).toUpperCase() + (++_bc) } });
   await call('POST', `${b}/vials/photo`, { token, body: { kind: 'filled', image: JPG } }); await call('POST', b + '/selfie', { token, body: { image: JPG } });
 }
@@ -227,6 +228,13 @@ try {
   r = await call('POST', `/staff/phleb/orders/${hc}/collected`, { token: PH1 }); ok(r.s === 400 && /vial/i.test(r.j.error), 'cannot collect without vial photos');
   { const b = `/staff/phleb/orders/${hc}`; r = await call('POST', b + '/vials', { token: PH1, body: {} }); const v1 = r.j.vials[0].id;
     ok((await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'filled', image: JPG } })).s === 400, 'filled photo needs the empty photo first');
+    ok((await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'empty', image: JPG } })).s === 400, 'empty photo refused until the kit barcode is scanned');
+    { const pf = r.j.prefix || 'XX'; r = await call('GET', b + '/vials', { token: PH1 }); const px = r.j.prefix;
+      ok(r.j.kit === '' && r.j.missing.includes('Kit barcode scan'), 'kit barcode is listed as missing');
+      ok((await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: 'ZZ56' } })).s === 400, 'kit code must start with the patient letters');
+      ok((await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: px + '99' } })).s === 400, 'kit code last digits must match the barcode');
+      r = await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: px + '56' } }); ok(r.s === 200 && r.j.kit === 'KT123456' && r.j.kit_code === px + '56', 'kit barcode saved');
+      ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'KT123456' } })).s === 400, 'a vial cannot reuse the kit barcode'); }
     ok((await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'empty', image: 'data:image/jpeg;base64,AAAA' } })).s === 400, 'tiny or invalid photo refused');
     r = await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'empty', image: JPG } }); ok(r.s === 200 && r.j.empty === true && /^[A-Z]{2}$/.test(r.j.prefix), 'one empty photo saved for all vials');
     ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'ab' } })).s === 400, 'short barcode refused');

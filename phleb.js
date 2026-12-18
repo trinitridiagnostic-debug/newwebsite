@@ -204,8 +204,8 @@
     }
     function codeStep(v) {
       var box = el('div', 'codebox'), msg = el('div', 'msg');
-      box.appendChild(el('div', 'ctitle', ['Enter 4 digit Code to Scan Barcode']));
-      box.appendChild(el('div', 'chint', ['Please enter first 2 letters of name and last 2 digits of barcode']));
+      box.appendChild(el('div', 'ctitle', [v.kit ? 'Enter 4 digit Code to Scan the KIT Barcode' : 'Enter 4 digit Code to Scan Barcode']));
+      box.appendChild(el('div', 'chint', ['Please enter first 2 letters of name and last 2 digits of ' + (v.kit ? 'the kit barcode' : 'barcode')]));
       var inp = el('input', { type: 'text', class: 'codeinp', placeholder: 'Enter Code', maxlength: 4, autocapitalize: 'characters', autocomplete: 'off', 'aria-label': 'Code' });
       box.appendChild(el('div', 'crow', [el('span', 'cv', [vdot(v.type), ' ' + v.type.toUpperCase()]), inp])); box.appendChild(msg);
       if (editing) box.appendChild(el('button', { type: 'button', class: 'link', text: 'Cancel', onclick: function () { editing = null; render(); } }));
@@ -224,9 +224,9 @@
       var man = el('input', { type: 'text', placeholder: 'Or type the barcode', autocapitalize: 'characters', maxlength: 24, class: 'bcinp' });
       function save(val) {
         if (done) return; val = String(val).toUpperCase().replace(/[^A-Z0-9\-]/g, '');
-        if (val.slice(-2) !== last2) { say(msg, 'This barcode ends with ' + val.slice(-2) + ', not ' + last2 + '. Scan the correct vial.', 'err'); return; }
+        if (val.slice(-2) !== last2) { say(msg, 'This barcode ends with ' + val.slice(-2) + ', not ' + last2 + '. Scan the correct ' + (v.kit ? 'kit' : 'vial') + '.', 'err'); return; }
         done = true; stopCam(); say(msg, 'Saving...', '');
-        api('POST', base + '/vials/' + v.id, { barcode: val, code: code }).then(function (r) { st = r; editing = null; render(); toast('Barcode saved'); }).catch(function (e) { done = false; toast(e.message); render(); });
+        api('POST', base + (v.kit ? '/vials/kit' : '/vials/' + v.id), { barcode: val, code: code }).then(function (r) { st = r; editing = null; render(); toast(v.kit ? 'Kit barcode saved' : 'Barcode saved'); }).catch(function (e) { done = false; toast(e.message); render(); });
       }
       var wrap = el('div', 'camwrap', [vid, el('div', 'frame'), note]); box.appendChild(wrap);
       box.appendChild(el('div', 'bcrow', [man, el('button', { type: 'button', class: 'btn pri', text: 'Save', onclick: function () { if (man.value.trim().length < 4) { say(msg, 'Type the whole barcode.', 'err'); return; } save(man.value.trim()); } })])); box.appendChild(msg);
@@ -247,6 +247,19 @@
     function render() {
       if (stage === 'checkout') return renderCheckout();
       stopCam(); c.textContent = '';
+      var age0 = (o.age != null ? o.age + ({ D: 'd', M: 'm' }[o.age_unit] || 'y') : '') + (o.sex ? '/' + String(o.sex).toLowerCase() : '');
+      if (!st.kit || editing === 'kit') {   /* step 1: scan the barcode on the kit packet, before any photo */
+        c.appendChild(el('div', 'ptitle', ['Step 1: Scan the KIT barcode']));
+        c.appendChild(el('div', 'pname', [o.name + (age0 ? ' (' + age0 + ')' : '')]));
+        c.appendChild(codeStep({ id: 'kit', type: 'Kit', kit: true }));
+        var b0 = el('div', 'pbar'), g0 = el('button', { type: 'button', class: 'btn pbtn', text: 'PROCEED' }); g0.disabled = true;
+        b0.appendChild(g0); c.appendChild(b0); c.appendChild(el('div', 'meta', ['Scan the kit packet barcode first. Then take the empty vials photo.']));
+        return;
+      }
+      var kr = el('div', 'vr'); kr.appendChild(el('span', 'vt', [vdot('Kit'), ' KIT']));
+      kr.appendChild(el('span', 'vb', [el('b', { text: st.kit }), st.kit_code ? el('small', { text: st.kit_code }) : '']));
+      kr.appendChild(tick(22)); kr.appendChild(el('span', 'vact', [el('button', { type: 'button', class: 'ic', 'aria-label': 'Scan kit again', html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>', onclick: function () { editing = 'kit'; render(); } })]));
+      c.appendChild(el('div', 'vtab', [kr]));
       c.appendChild(photoSection('empty', 'Upload EMPTY Vial Image', 'Take one photo showing all the empty vials together.'));
       if (st.empty) {
         var age = (o.age != null ? o.age + ({ D: 'd', M: 'm' }[o.age_unit] || 'y') : '') + (o.sex ? '/' + String(o.sex).toLowerCase() : '');
@@ -278,7 +291,7 @@
         shot('environment', function (d) { PIC.filled = d; api('POST', base + '/vials/photo', { kind: 'filled', image: d }).then(function (r) { st = r; stage = 'checkout'; toast('Filled vial image uploaded successfully'); render(); window.scrollTo(0, 0); }).catch(function (e) { toast(e.message); }); });
       };
       bar.appendChild(go); c.appendChild(bar);
-      if (!allBc) c.appendChild(el('div', 'meta', ['Take the empty vials photo and scan every vial barcode to continue.']));
+      if (!allBc) c.appendChild(el('div', 'meta', ['Scan the kit, take the empty vials photo and scan every vial barcode to continue.']));
     }
     function renderCheckout() {
       stopCam(); c.textContent = '';

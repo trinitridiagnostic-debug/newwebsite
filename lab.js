@@ -51,12 +51,13 @@
     function load() {
       api('GET', base + '/vials').then(function (d) {
         c.textContent = ''; c.appendChild(el('h3', { text: 'Sample photos' }));
-        if (!d.vials.length && !d.selfie && !d.empty) { c.appendChild(el('p', { class: 'muted', text: 'No vial photos for this order.' })); return; }
+        if (!d.vials.length && !d.selfie && !d.empty && !d.kit) { c.appendChild(el('p', { class: 'muted', text: 'No vial photos for this order.' })); return; }
         function pic(k, vid, label) {
           var box = el('div', 'vph', [el('small', { text: label })]);
           api('GET', base + '/vialimg?k=' + k + (vid ? '&v=' + vid : ''), undefined, { blob: true, quiet: true }).then(function (b) { var u = URL.createObjectURL(b); box.appendChild(el('img', { src: u, alt: label, style: 'width:100%;border-radius:8px;cursor:zoom-in', onclick: function () { modal(label, el('img', { src: u, style: 'width:100%' }), [{ text: 'Close', cls: 'ghost' }]); } })); }).catch(function () { box.appendChild(el('div', { class: 'muted', text: 'Not available' })); });
           return box;
         }
+        if (d.kit) c.appendChild(el('p', null, [el('span', { class: 'muted', text: 'Kit barcode: ' }), el('b', { text: d.kit }), el('span', { class: 'muted', text: d.kit_code ? '  (code ' + d.kit_code + ')' : '' })]));
         if (d.vials.length) {
           var tb = el('table', 'tbl'); tb.appendChild(el('tr', null, [el('th', { text: 'Vial' }), el('th', { text: 'Barcode' }), el('th', { text: 'Code' })]));
           d.vials.forEach(function (v) { tb.appendChild(el('tr', null, [el('td', null, [(window.TVIAL && TVIAL.node ? '' : ''), v.type]), el('td', null, [el('b', { text: v.barcode || 'none' })]), el('td', { text: v.code || '' })])); });
