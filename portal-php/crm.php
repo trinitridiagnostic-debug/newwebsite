@@ -156,7 +156,7 @@ function crmRoutes($path, $m, $s) {
     $closed = crmClosedKeys();
     $leads = all("SELECT id, source, status, assigned_to, created, updated, next_follow FROM leads WHERE $w AND created>=?", array_merge($p, [$from]));
     $ids = []; foreach ($leads as $l) $ids[$l['id']] = 1;
-    $logs = all("SELECT lead_id, staff_id, kind, created FROM lead_log WHERE staff_id IS NOT NULL AND created>=? AND lead_id IN (SELECT id FROM leads WHERE $w)", array_merge([$from], $p));
+    $logs = all("SELECT lead_id, staff_id, kind, created, text FROM lead_log WHERE staff_id IS NOT NULL AND created>=? AND lead_id IN (SELECT id FROM leads WHERE $w)", array_merge([$from], $p));
     $first = []; foreach (all("SELECT lead_id, MIN(created) AS c FROM lead_log WHERE staff_id IS NOT NULL AND kind IN ('note','status','follow') GROUP BY lead_id") as $r) $first[$r['lead_id']] = (int)$r['c'];
     $names = []; foreach (all('SELECT id, name, role FROM staff') as $r) $names[$r['id']] = $r;
     $daily = []; for ($i = 0; $i < $days; $i++) { $d = $day($from + $i * 86400000 + 3600000); $daily[$d] = ['d' => $d, 'leads' => 0, 'booked' => 0, 'notes' => 0, 'status' => 0, 'assigned' => 0]; }
@@ -178,17 +178,25 @@ function crmRoutes($path, $m, $s) {
       if (isset($first[$l['id']]) && $first[$l['id']] >= (int)$l['created']) { $asg[$a]['touch_n']++; $asg[$a]['touch_sum'] += min(14 * 86400000, $first[$l['id']] - (int)$l['created']); }
     }
     $lead = []; foreach ($leads as $l) $lead[$l['id']] = $l;
+    $anyL = []; foreach (all("SELECT id, status, source FROM leads WHERE $w", $p) as $r) $anyL[$r['id']] = $r;   /* current status of every lead in scope (notes may be on older leads) */
+    $nStat = []; $nStatDay = []; $nText = []; $nWords = []; $stop = array_flip(['the', 'and', 'for', 'with', 'that', 'this', 'will', 'have', 'from', 'they', 'were', 'when', 'what', 'been', 'your', 'said', 'told', 'also', 'but', 'not', 'are', 'was', 'his', 'her', 'she', 'has', 'had', 'can', 'call', 'called', 'sir', 'madam', 'mam']);
     $agentDaily = []; $mkA = function ($a) use (&$asg, $names) { if (!isset($asg[$a])) $asg[$a] = ['id' => $a, 'name' => $a === '' ? 'Not assigned' : ($names[$a]['name'] ?? 'Removed user'), 'role' => $a === '' ? '' : ($names[$a]['role'] ?? ''), 'assigned' => 0, 'open' => 0, 'booked' => 0, 'notes' => 0, 'status_changes' => 0, 'overdue' => 0, 'touch_n' => 0, 'touch_sum' => 0, 'by_status' => array_fill_keys(crmStatusKeys(), 0)]; };
     foreach ($logs as $g) {
       $l = $lead[$g['lead_id']] ?? null; $d = $day($g['created']); $au = (string)$g['staff_id'];
-      if ($g['kind'] === 'note') { $tot['notes']++; if (isset($daily[$d])) $daily[$d]['notes']++; if ($l) $srcs[$l['source']]['notes']++; $mkA($au); $asg[$au]['notes']++; $agentDaily[$au . '|' . $d][0] = ($agentDaily[$au . '|' . $d][0] ?? 0) + 1; }
+      if ($g['kind'] === 'note') { $tot['notes']++; if (isset($daily[$d])) $daily[$d]['notes']++; $al = $anyL[$g['lead_id']] ?? null; if ($al && isset($srcs[$al['source']])) $srcs[$al['source']]['notes']++;
+        $sk = $al ? $al['status'] : 'unknown'; $nStat[$sk] = ($nStat[$sk] ?? 0) + 1; $nStatDay[$d . '|' . $sk] = ($nStatDay[$d . '|' . $sk] ?? 0) + 1;
+        $tx = trim((string)$g['text']); $nk = mb_strtolower(trim(preg_replace('/[\s]+/u', ' ', $tx)), 'UTF-8'); $nk = rtrim($nk, ".!, "); if ($nk !== '') { if (!isset($nText[$nk])) $nText[$nk] = ['text' => mb_substr($tx, 0, 120), 'n' => 0, 'last' => 0, 'by_status' => []]; $nText[$nk]['n']++; $nText[$nk]['last'] = max($nText[$nk]['last'], (int)$g['created']); $nText[$nk]['by_status'][$sk] = ($nText[$nk]['by_status'][$sk] ?? 0) + 1; }
+        foreach (array_unique(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($tx, 'UTF-8'), -1, PREG_SPLIT_NO_EMPTY)) as $wd) { if (mb_strlen($wd) >= 4 && !isset($stop[$wd]) && !ctype_digit($wd)) $nWords[$wd] = ($nWords[$wd] ?? 0) + 1; }  $mkA($au); $asg[$au]['notes']++; $agentDaily[$au . '|' . $d][0] = ($agentDaily[$au . '|' . $d][0] ?? 0) + 1; }
       elseif ($g['kind'] === 'status') { $tot['status_changes']++; if (isset($daily[$d])) $daily[$d]['status']++; $mkA($au); $asg[$au]['status_changes']++; $agentDaily[$au . '|' . $d][1] = ($agentDaily[$au . '|' . $d][1] ?? 0) + 1; }
       elseif ($g['kind'] === 'assign') { $tot['assignments']++; if (isset($daily[$d])) $daily[$d]['assigned']++; }
     }
+    $nsd = []; foreach ($nStatDay as $key => $n) { list($d, $sk) = explode('|', $key, 2); $nsd[] = ['d' => $d, 'status' => $sk, 'n' => $n]; }
+    usort($nText, function ($x, $y) { return $y['n'] <=> $x['n'] ?: $y['last'] <=> $x['last']; }); $topNotes = array_slice(array_values($nText), 0, 80);
+    arsort($nWords); $words = []; foreach (array_slice($nWords, 0, 24, true) as $wd => $n) $words[] = ['w' => $wd, 'n' => $n];
     $adOut = []; foreach ($agentDaily as $key => $v) { list($au, $d) = explode('|', $key, 2); $adOut[] = ['id' => $au, 'd' => $d, 'notes' => (int)($v[0] ?? 0), 'status' => (int)($v[1] ?? 0)]; }
     $srcOut = array_values($srcs); usort($srcOut, function ($x, $y) { return $y['leads'] <=> $x['leads']; });
     $asgOut = array_values(array_map(function ($a) { $a['avg_first_touch_h'] = $a['touch_n'] ? round($a['touch_sum'] / $a['touch_n'] / 3600000, 1) : null; unset($a['touch_n'], $a['touch_sum']); return $a; }, $asg)); usort($asgOut, function ($x, $y) { return $y['assigned'] <=> $x['assigned']; });
-    out(['days' => $days, 'wide' => $wide, 'totals' => $tot, 'by_status' => $st, 'by_source' => $srcOut, 'source_status' => $ss, 'daily' => array_values($daily), 'agent_daily' => $adOut, 'assignees' => $asgOut]);
+    out(['days' => $days, 'wide' => $wide, 'totals' => $tot, 'by_status' => $st, 'by_source' => $srcOut, 'source_status' => $ss, 'daily' => array_values($daily), 'agent_daily' => $adOut, 'notes_by_status' => $nStat, 'notes_status_daily' => $nsd, 'top_notes' => $topNotes, 'top_words' => $words, 'assignees' => $asgOut]);
   }
   if ($path === '/staff/crm/leads' && $m === 'GET') {
     list($w, $p) = crmScope($s); $c = [$w]; $ps = $p;

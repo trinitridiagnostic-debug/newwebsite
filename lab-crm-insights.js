@@ -36,7 +36,7 @@
       return box;
     }
     function lineChart(days, series, label) {   /* series: [{name,color,vals}] */
-      var W = 600, H = 210, Lm = 32, Rm = 10, T = 10, B = 24, vis = series.filter(function (s) { return !st.hide[s.name]; }), mx = Math.max(2, Math.max.apply(null, [0].concat(vis.map(function (s) { return Math.max.apply(null, s.vals); })))), svg = S('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': label });
+      var W = 600, H = 210, Lm = 32, Rm = 10, T = 10, B = 24, vis = series.filter(function (s) { return !st.hide[s.name]; }), mx = Math.max(4, Math.ceil(Math.max.apply(null, [0].concat(vis.map(function (s) { return Math.max.apply(null, s.vals); }))) / 4) * 4), svg = S('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': label });
       var X = function (i) { return Lm + (days.length === 1 ? 0 : i * (W - Lm - Rm) / (days.length - 1)); }, Y = function (v) { return T + (H - T - B) * (1 - v / mx); };
       for (var g = 0; g <= 4; g++) { var yv = mx * g / 4, yy = Y(yv); svg.appendChild(S('line', { x1: Lm, x2: W - Rm, y1: yy, y2: yy, stroke: GRID })); svg.appendChild(txt({ x: Lm - 5, y: yy + 3, 'text-anchor': 'end', 'font-size': 9, fill: MUTE }, String(Math.round(yv)))); }
       var step = Math.ceil(days.length / 8); days.forEach(function (d, i) { if ((i % step === 0 && days.length - 1 - i >= Math.ceil(step / 2)) || i === days.length - 1) svg.appendChild(txt({ x: X(i), y: H - 8, 'text-anchor': 'middle', 'font-size': 9, fill: MUTE }, dl(d))); });
@@ -85,6 +85,27 @@
       /* heatmap */
       var usedSt = ST.filter(function (x) { return D.by_status[x[0]]; }).map(function (x) { return x[0]; });
       if (D.by_source.length) grid.appendChild(card('Source by status', [heat(D.by_source.map(function (x) { return x.source; }), usedSt, D.source_status)], 'kwide'));
+      /* notes by status: where the notes are written, how it trends, and the notes used most */
+      (function () {
+        var ns = D.notes_by_status || {}, keys = ST.map(function (x) { return x[0]; }).filter(function (k) { return ns[k]; }); if (ns.unknown) keys.push('unknown');
+        var ci = {}; var PX = PAL.concat(['#00a3b8', '#8a6d3b', '#b4539a', '#5b7f2a']); ST.forEach(function (x, i) { ci[x[0]] = PX[i % PX.length]; }); ci.unknown = '#9aa8a6';
+        function nm(k) { return k === 'unknown' ? 'Unknown' : lab(ST, k); }
+        if (!keys.length) { grid.appendChild(card('Notes by status', [el('p', { class: 'empty', text: 'No notes in this period.' })], 'kwide')); return; }
+        grid.appendChild(card('Notes by lead status', [el('p', { class: 'note', text: 'How many notes were written on leads that are now in each status.' }), hbars(keys.slice().sort(function (a, b) { return ns[b] - ns[a]; }).map(function (k) { return { k: nm(k), vals: [ns[k]], tip: '<b>' + esc(nm(k)) + '</b><br>' + ns[k] + ' notes (' + pct(ns[k], t.notes) + '%)' }; }), [['', PAL[1]]])]));
+        grid.appendChild(card('Notes share by status', [donut(keys.map(function (k) { return { k: nm(k), v: ns[k], c: ci[k] }; }), 'notes')]));
+        var byDay = {}; (D.notes_status_daily || []).forEach(function (x) { (byDay[x.status] = byDay[x.status] || {})[x.d] = x.n; });
+        var tk = keys.slice().sort(function (a, b) { return ns[b] - ns[a]; }).slice(0, 6);
+        grid.appendChild(card('Notes trend by status', [lineChart(days, tk.map(function (k) { return { name: nm(k), color: ci[k], vals: days.map(function (d) { return (byDay[k] || {})[d] || 0; }) }; }), 'Notes trend by status')], 'kwide'));
+        /* most used notes, filterable by status */
+        var fs = el('select', { 'aria-label': 'Status' }, [el('option', { value: '', text: 'All statuses' })].concat(keys.map(function (k) { return el('option', { value: k, text: nm(k) }); }))); fs.value = st.noteSt || '';
+        fs.onchange = function () { st.noteSt = fs.value; draw(); };
+        var rows = (D.top_notes || []).map(function (x) { var n = st.noteSt ? (x.by_status[st.noteSt] || 0) : x.n, top = Object.keys(x.by_status).sort(function (a, b) { return x.by_status[b] - x.by_status[a]; })[0]; return { x: x, n: n, top: top }; }).filter(function (r) { return r.n > 0; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 15), mx = rows.length ? rows[0].n : 1;
+        var tb = el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Note' }), el('th', { class: 'num', text: 'Times used' }), el('th', { text: 'Mostly on status' }), el('th', { text: 'Last used' })])),
+          el('tbody', null, rows.length ? rows.map(function (r) { return el('tr', null, [el('td', null, [el('div', { text: r.x.text }), el('div', { class: 'kb', style: 'width:' + Math.max(4, r.n / mx * 100) + '%;height:5px;margin-top:4px;background:' + PAL[1] })]), el('td', 'num', String(r.n)), el('td', null, [r.top ? el('span', { class: 'lst', style: 'background:' + ci[r.top] + '22;color:' + ci[r.top], text: nm(r.top) }) : '-']), el('td', { text: r.x.last ? L.fdt(r.x.last) : '-' })]); }) : [el('tr', null, [el('td', { colspan: 4, class: 'empty', text: 'No notes for this status.' })])])]);
+        var wd = D.top_words || [], wm = wd.length ? wd[0].n : 1;
+        grid.appendChild(card('Most used notes', [el('div', 'row', [fs]), el('p', { class: 'note', text: 'Identical notes are grouped (capital letters and full stops ignored).' }), el('div', 'tbl-wrap', tb),
+          wd.length ? el('h3', { text: 'Words used most in notes', style: 'margin:14px 0 6px;font-size:13px' }) : null, wd.length ? el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline' }, wd.map(function (x, i) { return el('span', { title: x.n + ' notes', style: 'font-size:' + (12 + Math.round(x.n / wm * 10)) + 'px;font-weight:600;color:' + PAL[i % PAL.length] }, [x.w + ' ', el('small', { style: 'color:#5d6f6c;font-weight:400', text: String(x.n) })]); })) : null], 'kwide'));
+      })();
       /* agents */
       var ag = D.assignees.filter(function (a) { return a.id !== '' || a.assigned > 0; }).slice(), key = st.sort;
       ag.sort(function (a, b) { var av = key === 'name' ? a.name : (key === 'conv' ? pct(a.booked, a.assigned) : a[key]), bv = key === 'name' ? b.name : (key === 'conv' ? pct(b.booked, b.assigned) : b[key]); if (key === 'name') return av.localeCompare(bv); return (bv == null ? -1 : bv) - (av == null ? -1 : av); });

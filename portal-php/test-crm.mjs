@@ -98,6 +98,9 @@ try {
   r = await call('GET', `/staff/crm/insights?days=30&assignee=${tc2}`, { token: TC1 }); ok(r.j.totals.leads === 1, 'telecaller cannot peek at another assignee');
   r = await call('GET', `/staff/crm/insights?days=30&assignee=${tc1}`, { token: MG }); ok(r.j.totals.leads === 1 && r.j.assignees.length === 1, 'manager can filter one telecaller');
   ok((await call('GET', '/staff/crm/insights', { token: A })).s === 200, 'super admin gets insights');
+  ok(ins.top_notes.length > 0 && ins.top_notes[0].n >= 1 && typeof ins.top_notes[0].by_status === 'object', 'insights list the most used notes');
+  ok(Object.values(ins.notes_by_status).reduce((s, v) => s + v, 0) === ins.totals.notes, 'notes by status add up to all notes');
+  ok(Array.isArray(ins.top_words) && Array.isArray(ins.notes_status_daily), 'insights carry note words and the daily notes by status');
   ok(Array.isArray(ins.agent_daily) && ins.agent_daily.some((x) => x.notes > 0), 'insights carry notes per agent per day');
   ok((await call('POST', '/staff/crm/options', { token: TC1, body: { type: 'status', label: 'Report ready' } })).s === 403, 'telecaller cannot add a status');
   ok((await call('GET', '/staff/crm/options', { token: TC1 })).j.statuses.length === 8, 'everyone sees the status list');
