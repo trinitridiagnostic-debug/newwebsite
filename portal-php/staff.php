@@ -3,10 +3,10 @@
    Staff log in with username + password and get a token. What each person may do depends on their role. */
 
 const ROLE_CAN = [
-  'admin'      => ['catalog', 'delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
-  'reception'  => ['view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
+  'admin'      => ['new_order', 'catalog', 'delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
+  'reception'  => ['new_order', 'view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
   'technician' => ['view', 'status', 'results', 'stock', 'assign', 'dispatch', 'edit_tests'],
-  'telecaller' => ['crm', 'crm_add'],
+  'telecaller' => ['crm', 'crm_add', 'new_order'],   /* may also create orders (no payments, no discounts) */
   'marketing'  => ['crm', 'crm_add', 'crm_import', 'crm_all'],
   'teamlead'   => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_team', 'crm_staff'],
   'manager'    => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings'],
@@ -119,15 +119,15 @@ function docMobile($b) { $m = preg_replace('/\D/', '', (string)field($b, 'ref_do
 function money($b, $k) { return max(0, (int)round((float)field($b, $k))); }
 
 function createOrder($s) {
-  need($s, 'billing');
+  need($s, 'new_order');
   $b = body(30000);
   $name = clean(field($b, 'name'), 60); $mobile = normMobile(field($b, 'mobile'));
   if (mb_strlen($name) < 2) throw bad('Enter the patient name.');
   if (!preg_match('/^[6-9]\d{9}$/', $mobile)) throw bad('Enter a valid 10-digit mobile number.');
   $tests = sTests(field($b, 'tests')); list($age, $sex, $doc, $kind, $notes, $unit) = demographics($b);
   $pid = ''; if ($kind === 'home' && staff_can($s, 'assign')) { $pid = clean(field($b, 'phleb'), 32); if ($pid !== '' && !one("SELECT id FROM staff WHERE id=? AND role='phlebotomist' AND active=1", [$pid])) throw bad('Choose a phlebotomist.'); }
-  $sub = array_sum(array_column($tests, 'price')); $disc = min($sub, money($b, 'discount')); $amount = $sub - $disc;
-  $paid = min($amount, money($b, 'paid')); $mode = clean(field($b, 'pay_mode'), 12) ?: ($paid ? 'cash' : null);
+  $sub = array_sum(array_column($tests, 'price')); $disc = staff_can($s, 'billing') ? min($sub, money($b, 'discount')) : 0; $amount = $sub - $disc;
+  $paid = staff_can($s, 'billing') ? min($amount, money($b, 'paid')) : 0; $mode = clean(field($b, 'pay_mode'), 12) ?: ($paid ? 'cash' : null);
   $pin = (string)random_int(100000, 999999); $id = rnd(9); $now = nowms();
   for ($try = 0; ; $try++) {
     $code = nextCode();
@@ -296,7 +296,7 @@ function staff($path, $m) {
   if ($s['role'] === 'catalog' && !preg_match('#^/staff/(me|password|catalog)(/|$)#', $path)) throw new HttpErr(403, 'Your role does not allow this.');
   if ($s['role'] === 'phleb_lead' && !preg_match('#^/staff/(me|password|phlebotomists|phlebs|visits|leaves|sos|attendance|screening)(/|$)#', $path) && !preg_match('#^/staff/orders/[^/]+/assign$#', $path)) throw new HttpErr(403, 'Your role does not allow this.');
   if ($s['role'] === 'doctor' && strpos($path, '/staff/dr/') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
-  if (in_array($s['role'], ['telecaller', 'marketing', 'teamlead', 'manager'], true) && strpos($path, '/staff/crm') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
+  if (in_array($s['role'], ['telecaller', 'marketing', 'teamlead', 'manager'], true) && strpos($path, '/staff/crm') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true) && !(staff_can($s, 'new_order') && (($path === '/staff/orders' && $m === 'POST') || ($path === '/staff/patient' && $m === 'GET')))) throw new HttpErr(403, 'Your role does not allow this.');
   if ($path === '/staff/me' && $m === 'GET') out(['staff' => staffPublic($s)]);
   if ($path === '/staff/password' && $m === 'POST') {
     $b = body(); if (!password_verify((string)field($b, 'old'), $s['hash'])) throw bad('Your current password is not correct.');

@@ -44,7 +44,7 @@
     function autoDisc(force) { if (pct && (force || !discTouched)) disc.value = Math.round(subtotal() * pct / 100); if (!pct && !discTouched) disc.value = 0; }
     disc.addEventListener('input', function () { discTouched = true; draw(); });
     paid.addEventListener('input', draw);
-    function totals() { var s = subtotal(), d = Math.min(s, Math.max(0, num(disc.value))), t = s - d, p = Math.min(t, Math.max(0, num(paid.value))); return { s: s, d: d, t: t, p: p, due: t - p }; }
+    function totals() { var s = subtotal(), d = !can('billing') ? 0 : Math.min(s, Math.max(0, num(disc.value))), t = s - d, p = Math.min(t, Math.max(0, num(paid.value))); return { s: s, d: d, t: t, p: p, due: t - p }; }
     function draw() {
       tbody.textContent = '';
       items.forEach(function (it, i) {
@@ -61,14 +61,14 @@
       var dr = docp.get(); if (dr.mobile && dr.mobile.length !== 10) return say(ms, 'Enter a valid 10-digit doctor mobile number.', 'err'); if (!dr.name && !dr.mobile && docp.node.querySelector('select').value === 'other') return say(ms, 'Enter the doctor name.', 'err');
       var t = totals(); go.disabled = true; say(ms, 'Creating...', 'info');
       api('POST', '/staff/orders', { name: name.value, mobile: m, age: age.value, age_unit: ageF.unit(), sex: sex.value, ref_doctor: dr.name, ref_doc_mobile: dr.mobile, kind: kind.value, address: kind.value === 'home' ? addr.value : '', slot: kind.value === 'home' ? L.fromLocalInput(vtime.value) : '', phleb: kind.value === 'home' ? phsel.value : '', notes: notes.value, booking_id: bookingId, tests: items, discount: t.d, paid: t.p, pay_mode: t.p ? mode.value : '' })
-        .then(function (r) { L.refreshDash(); if (r.order.kind !== 'home') { toast('Order ' + r.order.code + ' created'); L.go('order', r.order.code); return; } success(r.order, r.pin, r.pin_sent, r.pin_error, true); }).catch(function (e) { go.disabled = false; say(ms, e.message, 'err'); });
+        .then(function (r) { L.refreshDash(); if (r.order.kind !== 'home' && can('billing')) { toast('Order ' + r.order.code + ' created'); L.go('order', r.order.code); return; } success(r.order, r.pin, r.pin_sent, r.pin_error, r.order.kind === 'home'); }).catch(function (e) { go.disabled = false; say(ms, e.message, 'err'); });
     }
     function success(o, pin, sent, perr, home) {
       page.textContent = '';
       page.appendChild(el('section', 'card', [el('h2', { text: 'Order created' }), el('p', null, [el('b', { text: o.code }), ' for ' + o.name + ' (' + o.mobile + ')']),
         el('p', { class: 'note', text: 'Report PIN (shown only now. Give it to the patient. They need it to see reports online):' }), el('div', { class: 'pin', text: pin }), sent ? el('p', { class: 'note', text: 'The verification PIN was also sent to the customer on WhatsApp.' }) : (home ? el('p', { class: 'msg err', text: 'The PIN was NOT sent on WhatsApp. ' + (perr || '') + ' Give the PIN above to the customer.' }) : null),
         el('div', 'sum', [el('span', { text: 'Total' }), el('b', { text: inr(o.amount) }), el('span', { text: 'Paid' }), el('b', { text: inr(o.paid) }), el('span', { text: 'Balance due' }), el('b', { text: inr(o.due) })]),
-        el('div', 'row', [btn('Print receipt', '', function () { L.receipt(o, pin); }), home ? null : btn('Send on WhatsApp', 'ghost', function () { window.open(L.waLink(o, pin), '_blank'); }), btn('Open order', 'ghost', function () { L.go('order', o.code); }), btn('New order', 'ghost', function () { L.go('new'); })])]));
+        el('div', 'row', [btn('Print receipt', '', function () { L.receipt(o, pin); }), home ? null : btn('Send on WhatsApp', 'ghost', function () { window.open(L.waLink(o, pin), '_blank'); }), can('billing') ? btn('Open order', 'ghost', function () { L.go('order', o.code); }) : null, btn('New order', 'ghost', function () { L.go('new'); })])]));
     }
     if (pre) {   // opened from a website booking: fill in what the customer sent
       name.value = pre.name || ''; mobile.value = pre.mobile || ''; kind.value = 'home'; addr.value = pre.address || ''; if (/^\d{4}-\d{2}-\d{2}$/.test(pre.date || '')) vtime.value = pre.date + 'T08:00'; if (L.homeFields) L.homeFields();
@@ -85,8 +85,8 @@
     page.appendChild(el('div', 'card nw nw1', [el('h2', 'nw-h', [el('span', 'nw-n', '1'), ' Patient']), el('div', 'form2', [fld('Mobile number', mobile), fld('Patient name', name), fld('Age', ageF.node), fld('Sex', sex), fld('Referred by', docp.node), fld('Collection', kind), (function () { var a = fld('Home collection address', addr, 'full'), t = fld('Visit date and time', vtime, 'full'), pf = fld('Assign to phlebotomist', phsel, 'full'); pf.hidden = true; function sh() { a.hidden = t.hidden = kind.value !== 'home'; pf.hidden = kind.value !== 'home' || !can('assign') || phsel.options.length < 2; } kind.addEventListener('change', sh); sh(); L.homeFields = sh; if (can('assign')) api('GET', '/staff/phlebs').then(function (d) { (d.phlebs || []).forEach(function (p) { phsel.appendChild(el('option', { value: p.id, text: p.name })); }); sh(); }).catch(function () { }); return el('div', 'full', [a, t, pf]); })(), fld('Notes', notes, 'full'), info])]));
     page.appendChild(el('div', 'card nw nw2', [el('h2', 'nw-h', [el('span', 'nw-n', '2'), ' Tests']), fld('Add test or package', q), sugg, el('p', { class: 'upd', text: 'Quick packages:' }), chips, custom,
       el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Test' }), el('th', { class: 'num', text: 'Price' }), el('th')])), tbody]))]));
-    page.appendChild(el('div', 'card nw nw3', [el('h2', 'nw-h', [el('span', 'nw-n', '3'), ' Billing']), el('div', 'filters', [fld('Paid now (₹)', paid), fld('Payment mode', mode), btn('Paid in full', 'ghost', function () { paid.value = totals().t; draw(); })]), sum,
-      el('div', 'nw-disc', [el('h3', { class: 'rd-h', text: 'Discount', style: 'margin:14px 0 6px' }), el('div', 'filters', [fld('Discount amount (₹)', disc), memBtn]), el('p', { class: 'upd', text: 'Type the discount in rupees. The Total above updates at once.' })]), el('div', 'row', [go, ms])]));
+    page.appendChild(el('div', 'card nw nw3', [el('h2', 'nw-h', [el('span', 'nw-n', '3'), can('billing') ? ' Billing' : ' Order summary']), can('billing') ? el('div', 'filters', [fld('Paid now (₹)', paid), fld('Payment mode', mode), btn('Paid in full', 'ghost', function () { paid.value = totals().t; draw(); })]) : null, sum,
+      !can('billing') ? null : el('div', 'nw-disc', [el('h3', { class: 'rd-h', text: 'Discount', style: 'margin:14px 0 6px' }), el('div', 'filters', [fld('Discount amount (₹)', disc), memBtn]), el('p', { class: 'upd', text: 'Type the discount in rupees. The Total above updates at once.' })]), el('div', 'row', [go, ms])]));
     draw(); done(); mobile.focus();
   };
 

@@ -109,6 +109,12 @@ try {
   r = await call('POST', `/staff/crm/users/${tc1}/delete`, { token: TL, body: {} }); ok(r.s === 200 && r.j.ok, 'team leader deletes own telecaller');
   ok(!(await call('GET', '/staff/crm/users', { token: MG })).j.users.some((u) => u.id === tc1), 'deleted user is gone from the team list');
   ok((await call('POST', '/staff/login', { body: { username: 'tc1', password: 'Staff#2026' } })).s === 401, 'deleted user cannot log in');
+  r = await call('POST', '/staff/orders', { token: TC2, body: { name: 'Tele Patient', mobile: '9811122233', age: 30, sex: 'F', kind: 'lab', tests: [{ name: 'CBC', price: 300 }], paid: 300, discount: 100, pay_mode: 'cash' } });
+  ok(r.s === 201 && r.j.order.amount === 300 && r.j.order.paid === 0, 'telecaller creates an order; payment and discount are ignored');
+  ok((await call('GET', '/staff/patient?mobile=9811122233', { token: TC2 })).s === 200, 'telecaller can look up a patient by mobile');
+  ok((await call('GET', '/staff/orders', { token: TC2 })).s === 403, 'telecaller cannot list orders');
+  ok((await call('POST', `/staff/orders/${r.j.order.code}/payments`, { token: TC2, body: { amount: 10 } })).s === 403, 'telecaller cannot take payments');
+  ok((await call('POST', `/staff/orders/${r.j.order.code}/delete`, { token: TC2, body: {} })).s === 403, 'telecaller cannot delete orders');
   r = await call('POST', `/staff/crm/users/${tl1}/delete`, { token: MG, body: {} }); ok(r.s === 200, 'manager deletes a team leader');
   console.log(`${pass} passed, ${fail} failed`);
 } finally { srv.kill(); mock.kill(); }

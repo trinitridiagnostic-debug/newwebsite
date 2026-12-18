@@ -112,7 +112,7 @@
   /* ---------- auth + shell ---------- */
   var NAV = [
     ['dash', 'Dashboard', 'view', 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
-    ['new', 'New order', 'billing', 'M12 5v14M5 12h14'],
+    ['new', 'New order', 'new_order', 'M12 5v14M5 12h14'],
     ['bookings', 'Bookings', 'office', 'M7 3v3M17 3v3M4 8h16M5 5h14v15H5V5zM9 13l2 2 4-4'],
     ['orders', 'Orders', 'view', 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'],
     ['patients', 'Patients', 'view', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21c1-4 4-6 8-6s7 2 8 6'],
