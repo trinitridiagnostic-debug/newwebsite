@@ -224,3 +224,11 @@ tr.clk{cursor:pointer}tr.clk:hover{background:#f3f9f9}.fu.late{color:#b3261e;fon
 .lab .pinchip{display:inline-flex;align-items:center;gap:4px;background:#e3f5f2;color:#0f6f63;border-radius:99px;padding:4px 10px;font-size:.84rem;font-weight:600;animation:dz-up .25s ease both}
 .lab .pinchip:nth-child(3n+2){background:#efeaff;color:#4b3aa8}.lab .pinchip:nth-child(3n){background:#fff1e3;color:#b4540b}.lab .pinchip.more{background:#eceff0;color:#556}
 .lab .pinchip button{border:0;background:rgba(0,0,0,.12);color:inherit;width:18px;height:18px;border-radius:50%;line-height:1;cursor:pointer;padding:0}
+
+/* kit analytics */
+.kan{position:relative}.kts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.kt{background:#fff;border:1px solid #dbe6e4;border-radius:10px;padding:10px 12px}.kt b{display:block;font-size:26px;line-height:1.1;color:#1c2b29}.kt span{font-size:12px;color:#5d6f6c}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:12px 0}.kcard{background:#fff;border:1px solid #dbe6e4;border-radius:12px;padding:12px 14px}.kcard h3{margin:0 0 8px;font-size:14px}.kwide{grid-column:1/-1}
+.kdn{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.klg{flex:1;min-width:150px;display:grid;gap:5px;font-size:13px}.klg div{display:flex;align-items:center;gap:7px}.klg i,.klg2 i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}.klg span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.klg2{display:flex;gap:14px;font-size:12px;color:#5d6f6c;margin-bottom:8px;flex-wrap:wrap}
+.kbr{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}.kbl{width:110px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kbb{flex:1;display:grid;gap:3px;padding-right:30px}.kb{height:12px;min-width:2px;border-radius:0 6px 6px 0;position:relative}.kb em{position:absolute;left:calc(100% + 5px);top:-2px;font-style:normal;font-size:11px;color:#33413f}
+.ktip{position:absolute;z-index:20;background:#16302d;color:#fff;font-size:12px;padding:7px 10px;border-radius:8px;pointer-events:none;line-height:1.45;max-width:190px;box-shadow:0 4px 14px rgba(0,0,0,.2)}

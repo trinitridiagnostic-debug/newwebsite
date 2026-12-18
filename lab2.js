@@ -293,8 +293,86 @@
           codes = []; draw(); loadSum(); scan.focus();
         }).catch(function (e) { go.disabled = false; say(msg, e.message, 'err'); });
       });
+      /* ---- colourful analytics: district / taluka / pin code / phlebotomist, with filters ---- */
+      var PAL = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'], DATA = null, anBox = el('div', 'kan'), an = { by: 'district', d: '', t: '', p: '', ph: '', days: 30 }, tipEl = el('div', { class: 'ktip', hidden: true });
+      function S(tag, at, kids) { var n = document.createElementNS('http://www.w3.org/2000/svg', tag); Object.keys(at || {}).forEach(function (k) { n.setAttribute(k, at[k]); }); (kids || []).forEach(function (c) { n.appendChild(c); }); return n; }
+      function tip(node, html) {
+        node.addEventListener('mousemove', function (e) { var b = anBox.getBoundingClientRect(); tipEl.hidden = false; tipEl.innerHTML = html; tipEl.style.left = Math.min(e.clientX - b.left + 12, b.width - 190) + 'px'; tipEl.style.top = (e.clientY - b.top + 14) + 'px'; });
+        node.addEventListener('mouseleave', function () { tipEl.hidden = true; });
+      }
+      function pins(p) { return String(p.pincode || '').split(/[,;\s]+/).filter(Boolean); }
+      function sel(label, val, opts, fn) { var s = el('select', { 'aria-label': label }, opts.map(function (o) { return el('option', { value: o[0], text: o[1] }); })); s.value = val; s.onchange = function () { fn(s.value); }; return fld(label, s); }
+      function uniq(a) { var s = {}; a.forEach(function (x) { if (x) s[x] = 1; }); return Object.keys(s).sort(); }
+      function drawAn() {
+        if (!DATA) return; anBox.textContent = ''; anBox.appendChild(tipEl);
+        var all = DATA.phlebs;
+        var byD = all.filter(function (p) { return !an.d || p.district === an.d; }), byT = byD.filter(function (p) { return !an.t || p.taluka === an.t; }), byP = byT.filter(function (p) { return !an.p || pins(p).indexOf(an.p) >= 0; });
+        var rows = byP.filter(function (p) { return !an.ph || p.id === an.ph; }), ids = {}; rows.forEach(function (p) { ids[p.id] = 1; });
+        anBox.appendChild(el('div', 'filters', [
+          sel('Group by', an.by, [['district', 'District'], ['taluka', 'Taluka'], ['pin', 'Pin code'], ['phleb', 'Phlebotomist']], function (v) { an.by = v; drawAn(); }),
+          sel('District', an.d, [['', 'All districts']].concat(uniq(all.map(function (p) { return p.district; })).map(function (x) { return [x, x]; })), function (v) { an.d = v; an.t = an.p = an.ph = ''; drawAn(); }),
+          sel('Taluka', an.t, [['', 'All talukas']].concat(uniq(byD.map(function (p) { return p.taluka; })).map(function (x) { return [x, x]; })), function (v) { an.t = v; an.p = an.ph = ''; drawAn(); }),
+          sel('Pin code', an.p, [['', 'All pin codes']].concat(uniq([].concat.apply([], byT.map(pins))).map(function (x) { return [x, x]; })), function (v) { an.p = v; an.ph = ''; drawAn(); }),
+          sel('Phlebotomist', an.ph, [['', 'All phlebotomists']].concat(byP.map(function (p) { return [p.id, p.name]; })), function (v) { an.ph = v; drawAn(); }),
+          sel('Graph period', String(an.days), [['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days']], function (v) { an.days = +v; drawAn(); })]));
+        if (!rows.length) { anBox.appendChild(el('p', { class: 'empty', text: 'No phlebotomists match these filters.' })); return; }
+        /* groups */
+        var g = {}; rows.forEach(function (p) {
+          var k = an.by === 'district' ? (p.district || 'Not set') : an.by === 'taluka' ? (p.taluka || 'Not set') : an.by === 'pin' ? (pins(p)[0] || 'Not set') : p.name;
+          (g[k] = g[k] || { k: k, have: 0, used: 0, n: 0 }); g[k].have += p.have; g[k].used += p.used; g[k].n++;
+        });
+        var gl = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.have - a.have || b.used - a.used || a.k.localeCompare(b.k); });
+        var top = gl.slice(0, 7), rest = gl.slice(7); if (rest.length) top.push({ k: 'Other (' + rest.length + ')', have: rest.reduce(function (s, x) { return s + x.have; }, 0), used: rest.reduce(function (s, x) { return s + x.used; }, 0), n: rest.reduce(function (s, x) { return s + x.n; }, 0) });
+        top.forEach(function (x, i) { x.c = PAL[i % PAL.length]; });
+        var tHave = rows.reduce(function (s, p) { return s + p.have; }, 0), tUsed = rows.reduce(function (s, p) { return s + p.used; }, 0), none = rows.filter(function (p) { return p.have === 0; }).length;
+        /* tiles */
+        function tile(v, t, c) { return el('div', { class: 'kt', style: 'border-top:4px solid ' + c }, [el('b', { text: String(v) }), el('span', { text: t })]); }
+        anBox.appendChild(el('div', 'kts', [tile(tHave, 'Kits in stock', PAL[0]), tile(tUsed, 'Kits used on visits', PAL[1]), tile(rows.length, 'Phlebotomists', PAL[2]), tile(none, 'With no kits', none ? PAL[7] : PAL[5])]));
+        var grid = el('div', 'kgrid'); anBox.appendChild(grid);
+        /* donut: share of kits in stock */
+        (function () {
+          var card = el('div', 'kcard', [el('h3', { text: 'Kits in stock by ' + ({ district: 'district', taluka: 'taluka', pin: 'pin code', phleb: 'phlebotomist' })[an.by] })]), W = 180, R = 70, C = 2 * Math.PI * R, off = 0, svg = S('svg', { viewBox: '0 0 ' + W + ' ' + W, width: W, height: W, role: 'img', 'aria-label': 'Share of kits in stock' });
+          svg.appendChild(S('circle', { cx: W / 2, cy: W / 2, r: R, fill: 'none', stroke: '#e3eceb', 'stroke-width': 26 }));
+          if (tHave > 0) top.forEach(function (x) {
+            if (!x.have) return; var len = x.have / tHave * C, ci = S('circle', { cx: W / 2, cy: W / 2, r: R, fill: 'none', stroke: x.c, 'stroke-width': 26, 'stroke-dasharray': Math.max(0, len - 2) + ' ' + (C - Math.max(0, len - 2)), 'stroke-dashoffset': -off, transform: 'rotate(-90 ' + W / 2 + ' ' + W / 2 + ')' });
+            tip(ci, '<b>' + x.k + '</b><br>' + x.have + ' kits in stock (' + Math.round(x.have / tHave * 100) + '%)<br>' + x.n + ' phlebotomist' + (x.n === 1 ? '' : 's')); svg.appendChild(ci); off += len;
+          });
+          var t1 = S('text', { x: W / 2, y: W / 2 + 4, 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 700, fill: '#1c2b29' }); t1.textContent = tHave; var t2 = S('text', { x: W / 2, y: W / 2 + 22, 'text-anchor': 'middle', 'font-size': 11, fill: '#5d6f6c' }); t2.textContent = 'kits in stock'; svg.appendChild(t1); svg.appendChild(t2);
+          var lg = el('div', 'klg', top.map(function (x) { return el('div', null, [el('i', { style: 'background:' + x.c }), el('span', { text: x.k }), el('b', { text: x.have + (tHave ? ' (' + Math.round(x.have / tHave * 100) + '%)' : '') })]); }));
+          card.appendChild(el('div', 'kdn', [svg, lg])); grid.appendChild(card);
+        })();
+        /* bars: in stock vs used */
+        (function () {
+          var mx = Math.max(1, Math.max.apply(null, top.map(function (x) { return Math.max(x.have, x.used); }))), card = el('div', 'kcard', [el('h3', { text: 'In stock and used' }), el('div', 'klg2', [el('span', null, [el('i', { style: 'background:' + PAL[0] }), 'In stock']), el('span', null, [el('i', { style: 'background:' + PAL[1] }), 'Used on visits'])])]);
+          top.forEach(function (x) {
+            var row = el('div', 'kbr', [el('span', { class: 'kbl', text: x.k, title: x.k }), el('div', 'kbb', [el('div', { class: 'kb', style: 'width:' + (x.have / mx * 100) + '%;background:' + PAL[0] }, [el('em', { text: String(x.have) })]), el('div', { class: 'kb', style: 'width:' + (x.used / mx * 100) + '%;background:' + PAL[1] }, [el('em', { text: String(x.used) })])])]);
+            tip(row, '<b>' + x.k + '</b><br>' + x.have + ' in stock<br>' + x.used + ' used<br>' + x.n + ' phlebotomist' + (x.n === 1 ? '' : 's')); card.appendChild(row);
+          }); grid.appendChild(card);
+        })();
+        /* line: kits given and used per day */
+        (function () {
+          var days = [], base = new Date(DATA.today + 'T00:00:00Z'); for (var i = an.days - 1; i >= 0; i--) { var dt = new Date(base.getTime() - i * 86400000); days.push(dt.toISOString().slice(0, 10)); }
+          var gv = {}, us = {}; days.forEach(function (d) { gv[d] = 0; us[d] = 0; }); DATA.daily.forEach(function (x) { if (ids[x.phleb] && gv[x.d] !== undefined) { gv[x.d] += x.given; us[x.d] += x.used; } });
+          var W = 560, H = 200, L = 30, Rr = 10, T = 10, B = 24, mx = Math.max(2, Math.max.apply(null, days.map(function (d) { return Math.max(gv[d], us[d]); }))), card = el('div', 'kcard kwide', [el('h3', { text: 'Kits given and used per day' }), el('div', 'klg2', [el('span', null, [el('i', { style: 'background:' + PAL[0] }), 'Given to phlebotomists']), el('span', null, [el('i', { style: 'background:' + PAL[1] }), 'Used on visits'])])]);
+          var svg = S('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Kits given and used per day' }), X = function (i) { return L + (days.length === 1 ? 0 : i * (W - L - Rr) / (days.length - 1)); }, Y = function (v) { return T + (H - T - B) * (1 - v / mx); };
+          for (var gi = 0; gi <= 4; gi++) { var yv = mx * gi / 4, yy = Y(yv); svg.appendChild(S('line', { x1: L, x2: W - Rr, y1: yy, y2: yy, stroke: '#e3eceb', 'stroke-width': 1 })); var tx = S('text', { x: L - 5, y: yy + 3, 'text-anchor': 'end', 'font-size': 9, fill: '#5d6f6c' }); tx.textContent = Math.round(yv); svg.appendChild(tx); }
+          var step = Math.ceil(days.length / 7); days.forEach(function (d, i) { if (i % step === 0 || i === days.length - 1) { var t = S('text', { x: X(i), y: H - 8, 'text-anchor': 'middle', 'font-size': 9, fill: '#5d6f6c' }); t.textContent = d.slice(8) + '/' + d.slice(5, 7); svg.appendChild(t); } });
+          [[gv, PAL[0]], [us, PAL[1]]].forEach(function (s) {
+            var pts = days.map(function (d, i) { return X(i) + ',' + Y(s[0][d]); });
+            svg.appendChild(S('polygon', { points: X(0) + ',' + Y(0) + ' ' + pts.join(' ') + ' ' + X(days.length - 1) + ',' + Y(0), fill: s[1], opacity: 0.12 }));
+            svg.appendChild(S('polyline', { points: pts.join(' '), fill: 'none', stroke: s[1], 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+            days.forEach(function (d, i) { if (s[0][d] > 0) svg.appendChild(S('circle', { cx: X(i), cy: Y(s[0][d]), r: 3.5, fill: s[1], stroke: '#fff', 'stroke-width': 1.5 })); });
+          });
+          days.forEach(function (d, i) { var w = (W - L - Rr) / Math.max(1, days.length - 1), r = S('rect', { x: X(i) - w / 2, y: T, width: w, height: H - T - B, fill: 'transparent' }); tip(r, '<b>' + d.slice(8) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) + '</b><br>' + gv[d] + ' given<br>' + us[d] + ' used'); svg.appendChild(r); });
+          card.appendChild(svg); grid.appendChild(card);
+        })();
+        /* table */
+        anBox.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: ({ district: 'District', taluka: 'Taluka', pin: 'Pin code', phleb: 'Phlebotomist' })[an.by] }), el('th', { class: 'num', text: 'Phlebotomists' }), el('th', { class: 'num', text: 'Kits in stock' }), el('th', { class: 'num', text: 'Used' })])), el('tbody', null, gl.map(function (x) { return el('tr', null, [el('td', { text: x.k }), el('td', 'num', String(x.n)), el('td', 'num', String(x.have)), el('td', 'num', String(x.used))]); }))])));
+        if (an.by === 'pin') anBox.appendChild(el('p', { class: 'note', text: 'The pin code view uses the first pin code of each phlebotomist. The Pin code filter matches any of their pin codes.' }));
+      }
       function loadSum() {
         api('GET', '/staff/kits').then(function (r) {
+          DATA = r; drawAn();
           var cur = who.value; who.textContent = ''; who.appendChild(el('option', { value: '', text: 'Choose phlebotomist...' })); r.phlebs.forEach(function (p) { who.appendChild(el('option', { value: p.id, text: p.name + ' (' + p.have + ' in stock)' })); }); who.value = cur; draw();
           sumBox.textContent = ''; if (!r.phlebs.length) { sumBox.appendChild(el('p', { class: 'empty', text: 'No phlebotomists yet.' })); return; }
           sumBox.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Phlebotomist' }), el('th', { class: 'num', text: 'Kits in stock' }), el('th', { class: 'num', text: 'Used on visits' }), el('th')])), el('tbody', null, r.phlebs.map(function (p) {
@@ -312,7 +390,7 @@
       }
       page.appendChild(el('div', 'card', [el('h2', { text: 'Kit stock for phlebotomists' }),
         el('p', { class: 'note', text: 'Choose the phlebotomist, click the box and scan each kit packet with the barcode scanner. Press the button to give them. When the phlebotomist scans a kit on a visit, it is taken out of their stock.' }),
-        el('div', 'filters', [fld('Action', mode), fld('Phlebotomist', who)]), fld('Scan kits', scan), chips, el('div', 'row', [go, msg]), res, el('h3', { text: 'Kits with each phlebotomist', style: 'margin-top:16px' }), sumBox]));
+        el('div', 'filters', [fld('Action', mode), fld('Phlebotomist', who)]), fld('Scan kits', scan), chips, el('div', 'row', [go, msg]), res, el('h3', { text: 'Kit analytics', style: 'margin-top:16px' }), anBox, el('h3', { text: 'Kits with each phlebotomist', style: 'margin-top:16px' }), sumBox]));
       loadSum(); setTimeout(function () { try { scan.focus(); } catch (e) { } }, 300);
     })();
     page.appendChild(el('div', 'card', [el('h2', { text: 'Add an item' }), el('div', 'filters', [fld('Item', nn), fld('Unit', nu), fld('Quantity now', nq), fld('Alert at or below', nm), btn('Add', '', function () { api('POST', '/staff/stock', { name: nn.value, unit: nu.value, qty: nq.value, min: nm.value }).then(function () { nn.value = nu.value = ''; nq.value = nm.value = 0; say(ms, '', ''); toast('Added'); L.refreshDash(); load(); }).catch(function (e) { say(ms, e.message, 'err'); }); }), ms])]));

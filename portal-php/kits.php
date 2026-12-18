@@ -13,7 +13,13 @@ function kitRoutes($path, $m, $s) {
   if ($path === '/staff/kits' && $m === 'GET') {
     $cnt = []; foreach (all('SELECT phleb_id, SUM(CASE WHEN used IS NULL THEN 1 ELSE 0 END) AS have, SUM(CASE WHEN used IS NOT NULL THEN 1 ELSE 0 END) AS usedn FROM kits WHERE phleb_id IS NOT NULL GROUP BY phleb_id') as $r) $cnt[$r['phleb_id']] = [(int)$r['have'], (int)$r['usedn']];
     $free = one('SELECT COUNT(*) AS n FROM kits WHERE phleb_id IS NULL AND used IS NULL');
-    out(['phlebs' => array_map(function ($x) use ($cnt) { $c = $cnt[$x['id']] ?? [0, 0]; return ['id' => $x['id'], 'name' => $x['name'], 'have' => $c[0], 'used' => $c[1]]; }, all("SELECT id, name FROM staff WHERE role='phlebotomist' AND active=1 ORDER BY name")), 'returned' => (int)$free['n']]);
+    $since = (nowms() - 30 * 86400000); $day = []; $tz = 19800;   /* kits given / used per day (India time) for the last 30 days, per phlebotomist */
+    foreach (all('SELECT phleb_id, assigned, used FROM kits WHERE phleb_id IS NOT NULL AND (assigned >= ? OR used >= ?) LIMIT 20000', [$since, $since]) as $r) {
+      if ((int)$r['assigned'] >= $since) { $d = gmdate('Y-m-d', intdiv((int)$r['assigned'], 1000) + $tz); $day[$d . '|' . $r['phleb_id']][0] = ($day[$d . '|' . $r['phleb_id']][0] ?? 0) + 1; }
+      if ($r['used'] !== null && (int)$r['used'] >= $since) { $d = gmdate('Y-m-d', intdiv((int)$r['used'], 1000) + $tz); $day[$d . '|' . $r['phleb_id']][1] = ($day[$d . '|' . $r['phleb_id']][1] ?? 0) + 1; }
+    }
+    $daily = []; foreach ($day as $key => $v) { [$d, $p] = explode('|', $key, 2); $daily[] = ['d' => $d, 'phleb' => $p, 'given' => (int)($v[0] ?? 0), 'used' => (int)($v[1] ?? 0)]; }
+    out(['phlebs' => array_map(function ($x) use ($cnt) { $c = $cnt[$x['id']] ?? [0, 0]; return ['id' => $x['id'], 'name' => $x['name'], 'district' => (string)($x['district'] ?? ''), 'taluka' => (string)($x['taluka'] ?? ''), 'pincode' => (string)($x['pincode'] ?? ''), 'have' => $c[0], 'used' => $c[1]]; }, all("SELECT id, name, district, taluka, pincode FROM staff WHERE role='phlebotomist' AND active=1 ORDER BY name")), 'returned' => (int)$free['n'], 'daily' => $daily, 'today' => gmdate('Y-m-d', intdiv(nowms(), 1000) + $tz)]);
   }
   if ($m === 'GET' && preg_match('#^/staff/kits/([A-Za-z0-9_-]+)$#', $path, $r)) {
     out(['kits' => array_map('kitView', all('SELECT k.*, o.code AS ocode FROM kits k LEFT JOIN orders o ON o.id=k.order_id WHERE k.phleb_id=? ORDER BY k.assigned DESC, k.code LIMIT 300', [$r[1]]))]);
