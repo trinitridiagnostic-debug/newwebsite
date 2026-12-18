@@ -10,10 +10,10 @@ const PORT = process.env.PORT || 8791, B = `http://127.0.0.1:${PORT}`, ORIGIN = 
 const srv = spawn('php', ['-S', `127.0.0.1:${PORT}`, '-t', dir, path.join(dir, 'index.php')], { cwd: dir, stdio: ['ignore', 'ignore', process.env.DBGERR ? 'inherit' : 'ignore'], env: { ...process.env, PORTAL_STORAGE: store, PORTAL_LAB_KEY: 'k', PORTAL_ORIGINS: ORIGIN, PORTAL_OTP_PROVIDER: 'dev', PORTAL_OTP_COOLDOWN: '0' } });
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL:', m); } };
 const JPG = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(4000, 7)]).toString('base64');
-let _bc = 0;
+let _bc = 0, ADM = '';
 async function vialsDone(code, token) {
   const b = `/staff/phleb/orders/${code}`; let r = await call('POST', b + '/vials', { token, body: { type: 'EDTA' } }); const id = r.j.vials[r.j.vials.length - 1].id;
-  { const pf = r.j.prefix; await call('POST', b + '/vials/kit', { token, body: { barcode: 'TK' + Date.now().toString(36).toUpperCase() + (++_bc) + '00', code: pf + '00' } }); }
+  { const pf = r.j.prefix, kc = 'TK' + Date.now().toString(36).toUpperCase() + (++_bc) + '00', me = (await call('GET', '/staff/me', { token })).j; await call('POST', '/staff/kits/assign', { token: ADM, body: { phleb: (me.staff || me).id, codes: [kc] } }); await call('POST', b + '/vials/kit', { token, body: { barcode: kc, code: pf + '00' } }); }
   await call('POST', `${b}/vials/photo`, { token, body: { kind: 'empty', image: JPG } }); await call('POST', `${b}/vials/${id}`, { token, body: { barcode: 'TB' + Date.now().toString(36).toUpperCase() + (++_bc) } });
   await call('POST', `${b}/vials/photo`, { token, body: { kind: 'filled', image: JPG } }); await call('POST', b + '/selfie', { token, body: { image: JPG } });
 }
@@ -32,7 +32,7 @@ try {
   ok((await call('POST', '/staff/setup', { body: { name: 'Dr Admin', username: 'admin', password: '123', setup_code: 'k' } })).s === 400, 'setup weak password');
   ok((await call('POST', '/staff/setup', { body: { name: 'Lab Owner', username: 'owner', password: 'Owner#2026', setup_code: 'wrong' } })).s === 403, 'setup needs the right setup code');
   r = await call('POST', '/staff/setup', { body: { name: 'Lab Owner', username: 'Owner', password: 'Owner#2026', title: 'Lab Director', setup_code: 'k', setup_code: 'k' } });
-  ok(r.s === 201 && r.j.staff.role === 'admin' && r.j.staff.username === 'owner', 'first staff becomes admin'); const A = r.j.token;
+  ok(r.s === 201 && r.j.staff.role === 'admin' && r.j.staff.username === 'owner', 'first staff becomes admin'); const A = r.j.token; ADM = A;
   ok((await call('POST', '/staff/setup', { body: { name: 'Hacker', username: 'hacker', password: 'Hacker#2026', setup_code: 'k' } })).s === 403, 'setup cannot run twice');
   ok((await call('GET', '/staff/status')).j.needsSetup === false, 'setup flag off');
   ok((await call('POST', '/staff/login', { body: { username: 'owner', password: 'wrong' } })).s === 401, 'wrong staff password');
@@ -233,7 +233,21 @@ try {
       ok(r.j.kit === '' && r.j.missing.includes('Kit barcode scan'), 'kit barcode is listed as missing');
       ok((await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: 'ZZ56' } })).s === 400, 'kit code must start with the patient letters');
       ok((await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: px + '99' } })).s === 400, 'kit code last digits must match the barcode');
+      ok((await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: px + '56' } })).s === 400, 'a kit that was never given to the phlebotomist is refused');
+      ok((await call('GET', '/staff/kits', { token: PH1 })).s === 403, 'phlebotomist cannot open kit stock');
+      const phid = (await call('GET', '/staff/phlebs', { token: A })).j.phlebs.find((x) => x.username === 'ph1').id, ph2id = (await call('GET', '/staff/phlebs', { token: A })).j.phlebs.find((x) => x.username === 'ph2').id;
+      ok((await call('POST', '/staff/kits/assign', { token: A, body: { phleb: 'nope', codes: ['KT123456'] } })).s === 400, 'assign needs a real phlebotomist');
+      r = await call('POST', '/staff/kits/assign', { token: A, body: { phleb: ph2id, codes: ['kt123456', 'KT123457', 'KT-1234 58', 'ab'] } }); ok(r.s === 200 && r.j.assigned === 3 && r.j.skipped.length === 1, 'lab scans 3 kits to phlebotomist 2 (short code skipped)');
+      ok((await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: px + '56' } })).s === 400, 'a kit given to another phlebotomist is refused');
+      r = await call('POST', '/staff/kits/assign', { token: A, body: { phleb: phid, codes: ['KT123456', 'KT123499'] } }); ok(r.j.assigned === 2, 'kits moved to phlebotomist 1');
+      r = await call('GET', '/staff/kits', { token: A }); { const x = r.j.phlebs.find((y) => y.id === phid), y2 = r.j.phlebs.find((y) => y.id === ph2id); ok(x.have === 2 && x.used === 0 && y2.have === 2, 'kit stock counts per phlebotomist'); }
       r = await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: px + '56' } }); ok(r.s === 200 && r.j.kit === 'KT123456' && r.j.kit_code === px + '56', 'kit barcode saved');
+      r = await call('GET', '/staff/kits', { token: A }); { const x = r.j.phlebs.find((y) => y.id === phid); ok(x.have === 1 && x.used === 1, 'scanning the kit takes it out of the phlebotomist stock'); }
+      ok((await call('POST', '/staff/kits/return', { token: A, body: { codes: ['KT123456'] } })).j.returned === 0, 'a used kit cannot be taken back');
+      r = await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123499', code: px + '99' } }); ok(r.s === 200 && r.j.kit === 'KT123499', 'scanning a different kit replaces it');
+      r = await call('GET', '/staff/kits', { token: A }); { const x = r.j.phlebs.find((y) => y.id === phid); ok(x.have === 1 && x.used === 1, 'the earlier mistaken kit goes back to stock'); }
+      r = await call('POST', b + '/vials/kit', { token: PH1, body: { barcode: 'KT123456', code: px + '56' } }); ok(r.s === 200, 'the first kit can be scanned again');
+      r = await call('POST', '/staff/kits/return', { token: A, body: { codes: ['KT123499', 'KT123457'] } }); ok(r.j.returned === 2, 'lab takes unused kits back');
       ok((await call('POST', `${b}/vials/${v1}`, { token: PH1, body: { barcode: 'KT123456' } })).s === 400, 'a vial cannot reuse the kit barcode'); }
     ok((await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'empty', image: 'data:image/jpeg;base64,AAAA' } })).s === 400, 'tiny or invalid photo refused');
     r = await call('POST', `${b}/vials/photo`, { token: PH1, body: { kind: 'empty', image: JPG } }); ok(r.s === 200 && r.j.empty === true && /^[A-Z]{2}$/.test(r.j.prefix), 'one empty photo saved for all vials');

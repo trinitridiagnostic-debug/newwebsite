@@ -28,7 +28,7 @@ function vialDone($o) {   /* what is still missing before the sample can be mark
   if (empty($o['parent_code'])) foreach (all("SELECT name FROM orders WHERE parent_code=? AND (ph_status IS NULL OR ph_status<>'collected')", [$o['code']]) as $c) $miss[] = 'Beneficiary ' . $c['name'] . ' not finished';
   return $miss;
 }
-function vialState($o) { $m = vialDone($o); return ['vials' => array_map('vialView', vialList($o['id'])), 'kit' => (string)($o['kit_barcode'] ?? ''), 'kit_code' => (string)($o['kit_code'] ?? ''), 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'prefix' => vialPrefix($o), 'missing' => $m, 'complete' => !$m, 'types' => VIAL_TYPES]; }
+function vialState($o) { $m = vialDone($o); return ['vials' => array_map('vialView', vialList($o['id'])), 'kit' => (string)($o['kit_barcode'] ?? ''), 'kit_code' => (string)($o['kit_code'] ?? ''), 'kit_stock' => (int)one('SELECT COUNT(*) AS n FROM kits WHERE phleb_id=? AND used IS NULL', [(string)$o['ph_id']])['n'], 'empty' => !empty($o['ph_empty']), 'filled' => !empty($o['ph_filled']), 'selfie' => !empty($o['ph_selfie']), 'prefix' => vialPrefix($o), 'missing' => $m, 'complete' => !$m, 'types' => VIAL_TYPES]; }
 function vialOrder($code, $me) {
   $o = one("SELECT * FROM orders WHERE code=? AND kind='home'", [$code]);
   if (!$o || $o['ph_id'] !== $me) throw new HttpErr(404, 'Visit not found.');
@@ -66,6 +66,12 @@ function vialRoutes($path, $m, $s) {
       if (substr($bc, -2) !== substr($c4, 2)) throw bad('This kit barcode ends with ' . substr($bc, -2) . ', not ' . substr($c4, 2) . '. Scan the right kit.');
       if (one('SELECT id FROM orders WHERE kit_barcode=? AND id<>?', [$bc, $o['id']])) throw bad('This kit is already used on another visit. Check the packet.');
       if (one('SELECT id FROM vials WHERE barcode=?', [$bc])) throw bad('This is a vial barcode, not the kit barcode. Scan the kit packet.');
+      $k = one('SELECT * FROM kits WHERE code=?', [$bc]);   /* the kit must be in this phlebotomist's stock; scanning it takes it out */
+      if (!$k || $k['phleb_id'] === null) throw bad('This kit is not in your stock. Ask the lab to give it to you first.');
+      if ($k['phleb_id'] !== $o['ph_id']) throw bad('This kit was given to another phlebotomist.');
+      if ($k['used'] !== null && $k['order_id'] !== $o['id']) throw bad('This kit is already used on another visit.');
+      q('UPDATE kits SET used=NULL, order_id=NULL WHERE order_id=? AND code<>?', [$o['id'], $bc]);   /* a mistaken earlier scan goes back to stock */
+      q('UPDATE kits SET used=?, order_id=? WHERE code=?', [nowms(), $o['id'], $bc]);
       q('UPDATE orders SET kit_barcode=?, kit_code=? WHERE id=?', [$bc, $c4, $o['id']]); out(vialState(sFresh($o['id'])));
     }
     if ($kind === 'vials' && $vid === 'plan' && $m === 'POST') {   /* vials needed for the tests, worked out in the app */

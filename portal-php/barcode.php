@@ -17,7 +17,7 @@ function bcRoutes($path, $m, $s) {
     }
     out(['batch' => $batch, 'codes' => array_keys($codes)], 201);
   }
-  if ($m === 'GET' && preg_match('#^/staff/barcodes/([A-Za-z0-9]+)$#', $path, $r)) {
+  if ($m === 'GET' && preg_match('#^/staff/barcodes/([A-Za-z0-9_-]+)$#', $path, $r)) {
     $rows = all('SELECT code FROM barcodes WHERE batch=? ORDER BY code', [$r[1]]); if (!$rows) throw new HttpErr(404, 'Batch not found.');
     out(['batch' => $r[1], 'codes' => array_column($rows, 'code')]);
   }

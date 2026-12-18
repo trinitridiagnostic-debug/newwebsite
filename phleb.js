@@ -252,6 +252,7 @@
         c.appendChild(el('div', 'ptitle', ['Step 1: Scan the KIT barcode']));
         c.appendChild(el('div', 'pname', [o.name + (age0 ? ' (' + age0 + ')' : '')]));
         c.appendChild(codeStep({ id: 'kit', type: 'Kit', kit: true }));
+        if (st.kit_stock != null) c.appendChild(el('div', 'meta', ['Kits in your stock: ' + st.kit_stock]));
         var b0 = el('div', 'pbar'), g0 = el('button', { type: 'button', class: 'btn pbtn', text: 'PROCEED' }); g0.disabled = true;
         b0.appendChild(g0); c.appendChild(b0); c.appendChild(el('div', 'meta', ['Scan the kit packet barcode first. Then take the empty vials photo.']));
         return;

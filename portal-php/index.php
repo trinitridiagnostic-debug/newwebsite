@@ -90,7 +90,7 @@ function db() {
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
   $mysql = strpos($dsn, 'mysql') === 0;
   if (!$mysql) $pdo->exec('PRAGMA busy_timeout=5000');
-  $mark = $dir . '/.schema-v30';
+  $mark = $dir . '/.schema-v31';
   if (!is_file($mark)) { migrate($pdo, $mysql); @file_put_contents($mark, '5'); }
   return $pdo;
 }
@@ -131,6 +131,7 @@ function migrate($pdo, $mysql) {
   $sql[] = "CREATE TABLE IF NOT EXISTS crm_settings (k VARCHAR(30) PRIMARY KEY, v VARCHAR(200) NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS b2b_prices (tkey VARCHAR(40) PRIMARY KEY, name VARCHAR(160) NOT NULL, price BIGINT NOT NULL, updated BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS dr_bookings (id VARCHAR(12) PRIMARY KEY, doctor_id VARCHAR(32) NOT NULL, pname VARCHAR(60) NOT NULL, mobile VARCHAR(10) NOT NULL, age INT NULL, sex VARCHAR(1) NULL, addr VARCHAR(300) NOT NULL, slot_at BIGINT NULL, notes VARCHAR(200) NULL, tests TEXT NOT NULL, b2b BIGINT NOT NULL, price BIGINT NOT NULL, commission BIGINT NOT NULL, status VARCHAR(16) NOT NULL, qr_id VARCHAR(40) NULL, qr_url VARCHAR(300) NULL, qr_at BIGINT NULL, pay_ref VARCHAR(40) NULL, paid_at BIGINT NULL, order_code VARCHAR(30) NULL, pin VARCHAR(8) NULL, created BIGINT NOT NULL)$tail";
+  $sql[] = "CREATE TABLE IF NOT EXISTS kits (code VARCHAR(24) PRIMARY KEY, phleb_id VARCHAR(32) NULL, assigned BIGINT NOT NULL DEFAULT 0, assigned_by VARCHAR(60) NULL, order_id VARCHAR(32) NULL, used BIGINT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS vials (id VARCHAR(16) PRIMARY KEY, order_id VARCHAR(32) NOT NULL, seq INT NOT NULL, vtype VARCHAR(40) NOT NULL, barcode VARCHAR(30) NOT NULL DEFAULT '', empty_file VARCHAR(80) NULL, filled_file VARCHAR(80) NULL, created BIGINT NOT NULL)$tail";
   foreach ($sql as $s) $pdo->exec($s);
   // columns added in v2 (safe to repeat: errors for existing columns are ignored)

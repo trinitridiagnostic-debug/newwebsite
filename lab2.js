@@ -272,6 +272,49 @@
         { text: 'Save', keep: true, fn: function (close) { api('POST', '/staff/stock', { id: i.id, name: n.value, unit: u.value, min: m.value }).then(function () { close(); L.refreshDash(); load(); }).catch(function (e) { say(ms, e.message, 'err'); }); } }]);
     }
     var nn = el('input', { placeholder: 'e.g. EDTA tubes' }), nu = el('input', { placeholder: 'box, pcs, ml' }), nq = el('input', { type: 'number', min: 0, value: 0 }), nm = el('input', { type: 'number', min: 0, value: 0 }), ms = el('span', 'msg');
+    /* ---- kit stock: scan kit packet barcodes with the USB scanner to give kits to a phlebotomist ---- */
+    (function () {
+      var sumBox = el('div'), who = el('select', { 'aria-label': 'Phlebotomist' }), mode = el('select', { 'aria-label': 'Action' }, [el('option', { value: 'assign', text: 'Give kits to the phlebotomist' }), el('option', { value: 'return', text: 'Take kits back from the phlebotomist' })]),
+        scan = el('input', { placeholder: 'Click here, then scan each kit with the barcode scanner', autocomplete: 'off', autocapitalize: 'characters', style: 'min-width:280px' }), chips = el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0' }), res = el('div'), msg = el('span', 'msg'), codes = [], go;
+      function draw() {
+        chips.textContent = ''; codes.forEach(function (c, i) { chips.appendChild(el('span', 'badge2 b-open', [c + ' ', el('a', { href: '#', 'aria-label': 'Remove ' + c, text: '×', onclick: function (e) { e.preventDefault(); codes.splice(i, 1); draw(); } })])); });
+        var give = mode.value === 'assign', nm = who.options[who.selectedIndex] ? who.options[who.selectedIndex].text.replace(/ \(.*$/, '') : '';
+        go.textContent = codes.length ? (give ? 'Give ' + codes.length + ' kit' + (codes.length > 1 ? 's' : '') + ' to ' + nm : 'Take back ' + codes.length + ' kit' + (codes.length > 1 ? 's' : '')) : (give ? 'Give kits' : 'Take kits back'); go.disabled = !codes.length;
+      }
+      function add(v) { v = String(v).toUpperCase().replace(/[^A-Z0-9\-]/g, ''); if (v.length < 4) { if (v) say(msg, 'That is not a kit barcode.', 'err'); return; } if (codes.indexOf(v) >= 0) { say(msg, v + ' is already in the list.', 'err'); return; } say(msg, '', ''); codes.push(v); draw(); }
+      scan.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); if (scan.value.trim()) add(scan.value); scan.value = ''; scan.focus(); } });
+      scan.addEventListener('paste', function (e) { var t = (e.clipboardData || window.clipboardData).getData('text'); if (/[\s,;]/.test(t.trim())) { e.preventDefault(); t.split(/[\s,;]+/).forEach(function (x) { if (x) add(x); }); } });
+      who.onchange = mode.onchange = draw;
+      go = btn('Give kits', '', function () {
+        var give = mode.value === 'assign'; if (!codes.length) return; if (give && !who.value) { say(msg, 'Choose the phlebotomist first.', 'err'); return; }
+        go.disabled = true; api('POST', give ? '/staff/kits/assign' : '/staff/kits/return', give ? { phleb: who.value, codes: codes } : { codes: codes }).then(function (r) {
+          res.textContent = ''; var n = give ? r.assigned : r.returned; toast(n + ' kit' + (n === 1 ? '' : 's') + (give ? ' given' : ' taken back'));
+          if (r.skipped && r.skipped.length) res.appendChild(el('div', { class: 'note', style: 'color:#b3261e' }, [(r.skipped.length) + ' not changed: ' + r.skipped.map(function (x) { return x[0] + ' (' + x[1] + ')'; }).join(', ')]));
+          codes = []; draw(); loadSum(); scan.focus();
+        }).catch(function (e) { go.disabled = false; say(msg, e.message, 'err'); });
+      });
+      function loadSum() {
+        api('GET', '/staff/kits').then(function (r) {
+          var cur = who.value; who.textContent = ''; who.appendChild(el('option', { value: '', text: 'Choose phlebotomist...' })); r.phlebs.forEach(function (p) { who.appendChild(el('option', { value: p.id, text: p.name + ' (' + p.have + ' in stock)' })); }); who.value = cur; draw();
+          sumBox.textContent = ''; if (!r.phlebs.length) { sumBox.appendChild(el('p', { class: 'empty', text: 'No phlebotomists yet.' })); return; }
+          sumBox.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Phlebotomist' }), el('th', { class: 'num', text: 'Kits in stock' }), el('th', { class: 'num', text: 'Used on visits' }), el('th')])), el('tbody', null, r.phlebs.map(function (p) {
+            return el('tr', { class: p.have === 0 ? 'lowrow' : '' }, [el('td', null, [el('b', { text: p.name }), p.have === 0 ? [' ', el('span', 'badge2 b-open', 'No kits')] : null]), el('td', 'num', String(p.have)), el('td', 'num', String(p.used)), el('td', 'row', [btn('Kits', 'ghost', function () { kitList(p); })])]);
+          }))])));
+          if (r.returned) sumBox.appendChild(el('p', { class: 'note', text: r.returned + ' kit' + (r.returned === 1 ? '' : 's') + ' taken back and not with anyone now.' }));
+        }).catch(function (e) { sumBox.textContent = ''; sumBox.appendChild(el('p', { class: 'empty', text: e.message })); });
+      }
+      function kitList(p) {
+        api('GET', '/staff/kits/' + p.id).then(function (r) {
+          modal('Kits: ' + p.name, r.kits.length ? el('div', { style: 'max-height:60vh;overflow:auto' }, el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Kit' }), el('th', { text: 'Status' }), el('th', { text: 'Given' })])), el('tbody', null, r.kits.map(function (k) {
+            return el('tr', null, [el('td', null, [el('b', { text: k.code })]), el('td', { text: k.used ? 'Used' + (k.order ? ' on ' + k.order : '') + ' (' + fdt(k.used) + ')' : 'In stock' }), el('td', { text: fdt(k.assigned) })]);
+          }))])) : el('p', { text: 'No kits given yet.' }), [{ text: 'Close', cls: 'ghost' }]);
+        }).catch(function (e) { toast(e.message); });
+      }
+      page.appendChild(el('div', 'card', [el('h2', { text: 'Kit stock for phlebotomists' }),
+        el('p', { class: 'note', text: 'Choose the phlebotomist, click the box and scan each kit packet with the barcode scanner. Press the button to give them. When the phlebotomist scans a kit on a visit, it is taken out of their stock.' }),
+        el('div', 'filters', [fld('Action', mode), fld('Phlebotomist', who)]), fld('Scan kits', scan), chips, el('div', 'row', [go, msg]), res, el('h3', { text: 'Kits with each phlebotomist', style: 'margin-top:16px' }), sumBox]));
+      loadSum(); setTimeout(function () { try { scan.focus(); } catch (e) { } }, 300);
+    })();
     page.appendChild(el('div', 'card', [el('h2', { text: 'Add an item' }), el('div', 'filters', [fld('Item', nn), fld('Unit', nu), fld('Quantity now', nq), fld('Alert at or below', nm), btn('Add', '', function () { api('POST', '/staff/stock', { name: nn.value, unit: nu.value, qty: nq.value, min: nm.value }).then(function () { nn.value = nu.value = ''; nq.value = nm.value = 0; say(ms, '', ''); toast('Added'); L.refreshDash(); load(); }).catch(function (e) { say(ms, e.message, 'err'); }); }), ms])]));
     page.appendChild(el('div', 'card', [el('h2', { text: 'Stock' }), body])); load();
   };
