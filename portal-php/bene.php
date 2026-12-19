@@ -38,8 +38,8 @@ function beneAdd($parent, $me, $b) {
 }
 
 /* Add / remove tests on an existing order. Prices of added tests always come from the website test list. */
-function testsEdit($o, $b) {
-  if ($o['res_status'] === 'approved') throw bad('The report is already approved. Tests can no longer be changed.');
+function testsEdit($o, $b, $s = null) {
+  if ($o['res_status'] === 'approved' && !($s && staff_can($s, 'approve'))) throw bad('The report is already approved. Only a Super admin can change the tests now.');
   $tests = json_decode($o['tests'], true) ?: []; $rm = []; foreach ((is_array($b['remove'] ?? null) ? $b['remove'] : []) as $i) $rm[(int)$i] = 1;
   $out = []; foreach ($tests as $i => $t) if (!isset($rm[$i])) $out[] = $t;
   $cat = beneCatalog(); $have = []; foreach ($out as $t) if (!empty($t['key'])) $have[$t['key']] = 1;
@@ -50,6 +50,7 @@ function testsEdit($o, $b) {
   if (!$out) throw bad('An order needs at least one test.');
   $sub = array_sum(array_column($out, 'price')); $disc = min($sub, (int)$o['discount']); $amount = $sub - $disc;
   q('UPDATE orders SET tests=?, amount=?, discount=? WHERE id=?', [json_encode($out, JSON_UNESCAPED_UNICODE), $amount, $disc, $o['id']]);
+  if ($o['res_status'] === 'approved') q("UPDATE orders SET res_status=? WHERE id=?", [empty($o['results']) ? 'uploaded' : 'entered', $o['id']]);   /* the report must be approved again for the new test list */
   q("DELETE FROM vials WHERE order_id=? AND (barcode IS NULL OR barcode='') AND (empty_file IS NULL OR empty_file='')", [$o['id']]);   /* vials not scanned yet are planned again from the new tests */
   return sFresh($o['id']);
 }

@@ -169,6 +169,8 @@ try {
   ok((await putPdf(null, up)).s === 401, 'upload needs login');
   ok((await putPdf(DOC, Buffer.from('nope'))).s === 400, 'upload must be a PDF');
   r = await putPdf(DOC, up, 'analyser.pdf'); ok(r.s === 200 && r.j.order.status === 'completed' && r.j.order.res_status === 'approved' && r.j.order.hasReport, 'doctor uploads PDF -> completed');
+  ok((await call('POST', `/staff/orders/${c2}/tests`, { token: REC, body: { add: ['T:L001'] } })).s === 400, 'reception cannot change tests after the report is approved');
+  r = await call('POST', `/staff/orders/${c2}/tests`, { token: A, body: { add: ['T:L001'] } }); ok(r.s === 200 && r.j.order.tests.length === 2 && r.j.order.res_status === 'uploaded', 'super admin can add a test after the report is sent; it goes back for approval');
   r = await otpIn('9123456780', 'Ravi Kumar'); const C3 = r.j.token;
   r = await call('POST', '/staff/orders/' + c2 + '/pin', { token: A }); await call('POST', '/orders/link', { token: C3, body: { code: c2, pin: r.j.pin } });
   r = await call('GET', `/orders/${c2}/report`, { token: C3 }); ok(r.s === 200 && Buffer.compare(r.buf, up) === 0, 'customer downloads the uploaded PDF unchanged');

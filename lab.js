@@ -373,7 +373,7 @@
       tools.appendChild(el('a', { class: 'btn sm ghost', href: 'https://wa.me/91' + o.mobile, target: '_blank', rel: 'noopener', text: 'WhatsApp patient' }));
       if (can('billing')) tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: 'Edit patient details', onclick: function () { editModal(o); } }));
       if (can('delete_orders')) tools.appendChild(el('button', { type: 'button', class: 'btn sm danger', text: 'Delete order', onclick: function () { delOrder(o); } }));
-      if (can('edit_tests') && o.status !== 'completed' && o.res_status !== 'approved') tools.appendChild(el('button', { type: 'button', class: 'btn sm', text: 'Add / edit tests', onclick: function () { testsModal(o); } }));
+      if (can('edit_tests') && (o.res_status !== 'approved' || can('approve'))) tools.appendChild(el('button', { type: 'button', class: 'btn sm', text: 'Add / edit tests', onclick: function () { testsModal(o); } }));
       page.appendChild(el('div', 'card', [el('div', 'row', [el('h2', { text: o.code, style: 'margin:0' }), badge(o.status), resBadge(o)]),
         el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o, true) : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
         el('p', { class: 'upd', text: 'Created ' + fdt(o.created) + (o.created_by ? ' by ' + o.created_by : '') + (o.notes ? ' · Note: ' + o.notes : '') }), tools]));
@@ -438,7 +438,7 @@
         if (!n) res.appendChild(el('p', { class: 'note', text: 'No matching test.' }));
       }
       q.addEventListener('input', find); draw();
-      modal('Add / edit tests - ' + o.code, el('div', null, [el('p', { class: 'note', text: 'Remove a test, or search and add a new one. Prices of added tests come from the price list.' }), cur, tot, fld('Add test', q, 'full'), res, ms]), [{ text: 'Cancel', cls: 'ghost' }, { text: 'Save changes', keep: true, fn: function (close) {
+      modal('Add / edit tests - ' + o.code, el('div', null, [el('p', { class: 'note', text: 'Remove a test, or search and add a new one. Prices of added tests come from the price list.' }), o.res_status === 'approved' ? el('p', { class: 'note', style: 'color:#b3261e', text: 'The report was already sent. After you save, enter the results for the changed tests and approve the report again. The old report stays available to the patient until then.' }) : null, cur, tot, fld('Add test', q, 'full'), res, ms]), [{ text: 'Cancel', cls: 'ghost' }, { text: 'Save changes', keep: true, fn: function (close) {
         var rr = []; Object.keys(rm).forEach(function (i) { rr.push(Number(i)); }); if (!rr.length && !add.length) { close(); return; } say(ms, 'Saving...', 'info');
         api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/tests', { remove: rr, add: add.map(function (t) { return t.key; }) }).then(function () { close(); toast('Tests updated'); load(); }).catch(function (e) { say(ms, e.message, 'err'); });
       } }]);

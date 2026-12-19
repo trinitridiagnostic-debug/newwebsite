@@ -376,7 +376,7 @@ function staff($path, $m) {
       q('UPDATE orders SET discount=?, amount=? WHERE id=?', [$disc, $sub - $disc, $o['id']]); out(['order' => sView(sFresh($o['id']))]);
     }
     if ($act === 'delete' && $m === 'POST') { need($s, 'delete_orders'); orderPurge($o); out(['ok' => true, 'deleted' => $o['code']]); }
-    if ($act === 'tests' && $m === 'POST') { need($s, 'edit_tests'); require_once __DIR__ . '/bene.php'; out(['order' => sView(testsEdit($o, body()))]); }
+    if ($act === 'tests' && $m === 'POST') { need($s, 'edit_tests'); require_once __DIR__ . '/bene.php'; out(['order' => sView(testsEdit($o, body(), $s))]); }
     if ($act === 'results' && $m === 'POST') saveResults($s, $o);
     if ($act === 'status' && $m === 'POST') {
       need($s, 'status'); $st = strtolower(clean(field(body(), 'status'), 20));
