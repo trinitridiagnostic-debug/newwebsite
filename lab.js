@@ -373,7 +373,7 @@
       tools.appendChild(el('a', { class: 'btn sm ghost', href: 'https://wa.me/91' + o.mobile, target: '_blank', rel: 'noopener', text: 'WhatsApp patient' }));
       if (can('billing')) tools.appendChild(el('button', { type: 'button', class: 'btn sm ghost', text: 'Edit patient details', onclick: function () { editModal(o); } }));
       if (can('delete_orders')) tools.appendChild(el('button', { type: 'button', class: 'btn sm danger', text: 'Delete order', onclick: function () { delOrder(o); } }));
-      if (can('edit_tests') && (o.res_status !== 'approved' || can('approve'))) tools.appendChild(el('button', { type: 'button', class: 'btn sm', text: 'Add / edit tests', onclick: function () { testsModal(o); } }));
+      if (can('edit_tests')) tools.appendChild(el('button', { type: 'button', class: 'btn sm', text: 'Add / edit tests', onclick: function () { testsModal(o); } }));
       page.appendChild(el('div', 'card', [el('div', 'row', [el('h2', { text: o.code, style: 'margin:0' }), badge(o.status), resBadge(o)]),
         el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o, true) : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
         el('p', { class: 'upd', text: 'Created ' + fdt(o.created) + (o.created_by ? ' by ' + o.created_by : '') + (o.notes ? ' · Note: ' + o.notes : '') }), tools]));

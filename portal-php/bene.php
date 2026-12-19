@@ -39,7 +39,7 @@ function beneAdd($parent, $me, $b) {
 
 /* Add / remove tests on an existing order. Prices of added tests always come from the website test list. */
 function testsEdit($o, $b, $s = null) {
-  if ($o['res_status'] === 'approved' && !($s && staff_can($s, 'approve'))) throw bad('The report is already approved. Only a Super admin can change the tests now.');
+  if ($o['res_status'] === 'approved' && !$s) throw bad('The report is already approved. Tests can no longer be changed from here. Ask the lab.');
   $tests = json_decode($o['tests'], true) ?: []; $rm = []; foreach ((is_array($b['remove'] ?? null) ? $b['remove'] : []) as $i) $rm[(int)$i] = 1;
   $out = []; foreach ($tests as $i => $t) if (!isset($rm[$i])) $out[] = $t;
   $cat = beneCatalog(); $have = []; foreach ($out as $t) if (!empty($t['key'])) $have[$t['key']] = 1;
