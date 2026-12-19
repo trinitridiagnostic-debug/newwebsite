@@ -3,9 +3,9 @@
    Staff log in with username + password and get a token. What each person may do depends on their role. */
 
 const ROLE_CAN = [
-  'admin'      => ['new_order', 'catalog', 'delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
-  'reception'  => ['new_order', 'view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
-  'technician' => ['view', 'status', 'results', 'stock', 'assign', 'dispatch', 'edit_tests'],
+  'admin'      => ['new_order', 'discount', 'collect', 'catalog', 'delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
+  'reception'  => ['new_order', 'discount', 'collect', 'view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
+  'technician' => ['discount', 'collect', 'view', 'status', 'results', 'stock', 'assign', 'dispatch', 'edit_tests'],
   'telecaller' => ['crm', 'crm_add', 'new_order'],   /* may also create orders (no payments, no discounts) */
   'marketing'  => ['crm', 'crm_add', 'crm_import', 'crm_all'],
   'teamlead'   => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_team', 'crm_staff'],
@@ -371,7 +371,7 @@ function staff($path, $m) {
     if ($act === '' && $m === 'GET') out(['order' => sView($o)]);
     if ($act === 'update' && $m === 'POST') updateOrder($s, $o);
     if ($act === 'discount' && $m === 'POST') {
-      need($s, 'billing'); $b = body(); $tests = json_decode($o['tests'], true) ?: []; $sub = (int)array_sum(array_column($tests, 'price')); $disc = max(0, min($sub, money($b, 'discount')));
+      need($s, 'discount'); $b = body(); $tests = json_decode($o['tests'], true) ?: []; $sub = (int)array_sum(array_column($tests, 'price')); $disc = max(0, min($sub, money($b, 'discount')));
       if ($sub - $disc < (int)$o['paid']) throw bad('The patient has already paid Rs. ' . (int)$o['paid'] . ', so the discount can be at most Rs. ' . max(0, $sub - (int)$o['paid']) . '.');
       q('UPDATE orders SET discount=?, amount=? WHERE id=?', [$disc, $sub - $disc, $o['id']]); out(['order' => sView(sFresh($o['id']))]);
     }
@@ -387,7 +387,7 @@ function staff($path, $m) {
       q('UPDATE orders SET status=?, times=? WHERE id=?', [$st, json_encode($t), $o['id']]); out(['order' => sView(sFresh($o['id']))]);
     }
     if ($act === 'payment' && $m === 'POST') {
-      need($s, 'billing'); $b = body(); $amt = money($b, 'amount'); $due = (int)$o['amount'] - (int)$o['paid'];
+      need($s, 'collect'); $b = body(); $amt = money($b, 'amount'); $due = (int)$o['amount'] - (int)$o['paid'];
       if ($amt < 1) throw bad('Enter the amount received.'); if ($amt > $due) throw bad('That is more than the balance due (Rs. ' . $due . ').');
       q('UPDATE orders SET paid=paid+?, pay_mode=? WHERE id=?', [$amt, clean(field($b, 'mode'), 12) ?: 'cash', $o['id']]); out(['order' => sView(sFresh($o['id']))]);
     }

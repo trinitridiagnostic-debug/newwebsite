@@ -70,7 +70,7 @@ try {
   // payments
   ok((await call('POST', `/staff/orders/${code}/payment`, { token: REC, body: { amount: 900, mode: 'cash' } })).s === 400, 'cannot overpay');
   r = await call('POST', `/staff/orders/${code}/payment`, { token: REC, body: { amount: 800, mode: 'cash' } }); ok(r.j.order.due === 0 && r.j.order.paid === 1300, 'payment settles balance');
-  ok((await call('POST', `/staff/orders/${code}/payment`, { token: TECH, body: { amount: 1, mode: 'cash' } })).s === 403, 'technician cannot take payment');
+  ok((await call('POST', `/staff/orders/${code}/payment`, { token: TECH, body: { amount: 1, mode: 'cash' } })).s === 400, 'technician may take payments (this order is already paid, so it is refused as overpay, not forbidden)');
   r = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', age: 35, sex: 'F', ref_doctor: 'Dr Patil', kind: 'home', notes: 'Fasting 12h' } }); ok(r.j.order.age === 35 && r.j.order.kind === 'home' && r.j.order.amount === 1300, 'edit patient details keeps billing');
 
   // status
@@ -414,7 +414,8 @@ try {
   // discount on an existing order
   {
     const od = (await call('POST', '/staff/orders', { token: REC, body: { name: 'Disc Pat', mobile: '9722222209', tests: [{ name: 'CBC', price: 1000 }], paid: 200 } })).j.order;
-    ok((await call('POST', `/staff/orders/${od.code}/discount`, { token: TECH, body: { discount: 100 } })).s === 403, 'technician cannot give a discount');
+    ok((await call('POST', `/staff/orders/${od.code}/discount`, { token: TECH, body: { discount: 50 } })).s === 200, 'technician can give a discount (but not take payment)');
+    ok((await call('POST', `/staff/orders/${od.code}/discount`, { token: PH1, body: { discount: 50 } })).s === 403, 'phlebotomist cannot give a discount');
     r = await call('POST', `/staff/orders/${od.code}/discount`, { token: REC, body: { discount: 100 } }); ok(r.j.order.discount === 100 && r.j.order.amount === 900 && r.j.order.due === 700, 'reception applies a discount (total 900, due 700)');
     ok((await call('POST', `/staff/orders/${od.code}/discount`, { token: REC, body: { discount: 900 } })).s === 400, 'discount cannot go below what is already paid');
     r = await call('POST', `/staff/orders/${od.code}/discount`, { token: REC, body: { discount: 800 } }); ok(r.j.order.amount === 200 && r.j.order.due === 0, 'maximum discount leaves exactly the paid amount');
