@@ -26,7 +26,7 @@ return [
   //  B) AiSensy:                  'otp_provider' => 'aisensy', 'aisensy_otp_campaign' => 'your_otp_campaign_name',   (uses aisensy_key below; add 'aisensy_otp_button' => false, if your OTP template has no button)
   // Report-ready WhatsApp message (AiSensy). The key is secret: keep it only in this file, never on GitHub.
   // 'aisensy_key' => 'YOUR NEW AISENSY API KEY', 'aisensy_campaign' => 'report_ready',
-  // optional, a separate template for the referring doctor ({{1}} doctor, {{2}} patient, {{3}} order, {{4}} tests, {{5}} date): 'aisensy_doctor_campaign' => 'report_doctor',
+  // optional, a separate template for the referring doctor (same fields as the patient one: {{1}} and {{2}} patient name, {{3}} order, {{4}} tests, {{5}} date): 'aisensy_doctor_campaign' => 'report_doctor',
 
   // Website addresses allowed to call this API (comma separated, no trailing slash).
   'allowed_origins' => 'https://trinetridiagnostics.com,https://www.trinetridiagnostics.com',

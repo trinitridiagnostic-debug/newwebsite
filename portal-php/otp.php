@@ -97,7 +97,7 @@ function sendReportWhatsApp($o) {
     throw new HttpErr(502, 'WhatsApp could not send the message (' . $st . ')' . ($why !== '' ? ': ' . substr($why, 0, 160) : '. Check the campaign name and that it is live.'));
   }
 }
-/* Sends the approved report to the referring doctor (own template via aisensy_doctor_campaign, else the patient one). {{1}} = doctor name. */
+/* Sends the approved report to the referring doctor (own template via aisensy_doctor_campaign, else the patient one). {{1}} and {{2}} = patient name (same as the patient message). */
 function sendReportToDoctor($o) {
   $c = cfg();
   $camp = !empty($c['aisensy_doctor_campaign']) ? $c['aisensy_doctor_campaign'] : $c['aisensy_campaign'];
@@ -108,9 +108,9 @@ function sendReportToDoctor($o) {
   $names = array_column(json_decode($o['tests'], true) ?: [], 'name');
   $when = $o['approved_at'] ? (int)$o['approved_at'] : nowms();
   $date = (new DateTime('@' . intdiv($when, 1000)))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('d-m-Y');
-  $doc = waText(preg_replace('/^dr\.?\s*/i', '', (string)$o['ref_doctor']) ?: 'Doctor', 60);
+  $pn = waText($o['name'] ?: 'Patient', 60);
   $payload = ['apiKey' => $c['aisensy_key'], 'campaignName' => $camp, 'destination' => '91' . $mob, 'userName' => $c['aisensy_name'],
-    'templateParams' => [$doc, waText($o['name'] ?: 'Patient', 60), waText($o['code'], 30), waText(implode(', ', $names), 120), $date], 'source' => 'trinetri-lab',
+    'templateParams' => [$pn, $pn, waText($o['code'], 30), waText(implode(', ', $names), 120), $date], 'source' => 'trinetri-lab',
     'media' => ['url' => reportLink($o), 'filename' => preg_replace('/[^A-Za-z0-9._-]/', '_', $o['code']) . '-report.pdf']];
   list($st, $res) = httpPost(rtrim($c['aisensy_base'], '/') . '/campaign/t1/api/v2', ['Content-Type: application/json'], json_encode($payload));
   if ($st < 200 || $st >= 300) { error_log('[trinetri-portal] aisensy doctor ' . $st . ' ' . substr($res, 0, 300)); throw new HttpErr(502, 'WhatsApp could not send to the doctor (' . $st . ').'); }
