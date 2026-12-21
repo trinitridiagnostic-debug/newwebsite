@@ -16,6 +16,41 @@
     (initial || []).forEach(function (c) { if (pins.indexOf(c) < 0) pins.push(c); }); draw();
     return { node: node, get: function () { take(); return pins.slice(); } };
   }
+  /* ---- download the list as CSV or a real Excel (.xlsx) file, built in the browser ---- */
+  function crc32(u8) { var t = crc32.t; if (!t) { t = crc32.t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } } var r = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) r = t[(r ^ u8[i]) & 255] ^ (r >>> 8); return (r ^ 0xFFFFFFFF) >>> 0; }
+  function zipStore(files) {   /* files: [{name, data(Uint8Array)}] -> Uint8Array of a .zip with no compression */
+    var enc = new TextEncoder(), parts = [], cd = [], off = 0;
+    function u16(v) { return [v & 255, (v >> 8) & 255]; } function u32(v) { return [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255]; }
+    files.forEach(function (f) {
+      var nm = enc.encode(f.name), crc = crc32(f.data), h = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(f.data.length), u32(f.data.length), u16(nm.length), u16(0));
+      parts.push(new Uint8Array(h), nm, f.data);
+      cd.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(f.data.length), u32(f.data.length), u16(nm.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), nm);
+      off += h.length + nm.length + f.data.length;
+    });
+    var cdLen = cd.reduce(function (s, p) { return s + p.length; }, 0);
+    parts = parts.concat(cd, [new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length), u32(cdLen), u32(off), u16(0)))]);
+    var total = parts.reduce(function (s, p) { return s + p.length; }, 0), out = new Uint8Array(total), pos = 0; parts.forEach(function (p) { out.set(p, pos); pos += p.length; }); return out;
+  }
+  function xlsxBlob(rows, sheet, widths) {
+    var enc = new TextEncoder(), X = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''); };
+    function col(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+    var sd = rows.map(function (r, ri) { return '<row r="' + (ri + 1) + '">' + r.map(function (v, ci) { var ref = col(ci) + (ri + 1); if (v === '' || v == null) return ''; return (typeof v === 'number') ? '<c r="' + ref + '"><v>' + v + '</v></c>' : '<c r="' + ref + '" t="inlineStr"' + (ri === 0 ? ' s="1"' : '') + '><is><t xml:space="preserve">' + X(v) + '</t></is></c>'; }).join('') + '</row>'; }).join('');
+    var cols = '<cols>' + (widths || []).map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>';
+    var H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', files = [
+      { name: '[Content_Types].xml', x: H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+      { name: '_rels/.rels', x: H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: 'xl/workbook.xml', x: H + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + X(sheet) + '" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+      { name: 'xl/_rels/workbook.xml.rels', x: H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { name: 'xl/styles.xml', x: H + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3F706A"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs></styleSheet>' },
+      { name: 'xl/worksheets/sheet1.xml', x: H + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' + cols + '<sheetData>' + sd + '</sheetData></worksheet>' }];
+    return new Blob([zipStore(files.map(function (f) { return { name: f.name, data: enc.encode(f.x) }; }))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  function csvBlob(rows) { var t = rows.map(function (r) { return r.map(function (c) { c = c == null ? '' : String(c); if (/^[=+\-@]/.test(c)) c = "'" + c; return /[",\r\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }).join('\r\n'); return new Blob(['\ufeff' + t], { type: 'text/csv;charset=utf-8' }); }
+  function saveBlob(b, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+  function exportRows(list) {
+    var head = ['S.No', 'Name', 'Mobile', 'Login username', 'District', 'Taluka', 'PIN codes', 'Joined on', 'Status', 'On leave today', 'Samples collected', 'Open visits', 'Advance days set', 'Added on'];
+    return [head].concat(list.map(function (p, i) { return [i + 1, p.name, p.mobile, p.username, p.district, p.taluka, (p.pincodes || []).join(', '), p.joined, p.active ? 'Active' : 'Inactive', p.on_leave ? 'Yes' : 'No', p.served || 0, p.open || 0, p.sched_set || 0, p.created ? new Date(p.created + 19800000).toISOString().slice(0, 10) : '']; }));
+  }
   function btn(text, cls, fn) { return el('button', { type: 'button', class: 'btn sm ' + (cls || ''), text: text, onclick: fn }); }
   var DISTRICTS = Object.keys(K).sort();
   function locPicker(d, t) {
@@ -118,7 +153,9 @@
       listBox.appendChild(grid);
     }
     var search = el('input', { type: 'search', placeholder: 'Search by name or mobile' }); search.addEventListener('input', function () { fs = search.value; draw(); });
-    search.className = 'phsearch'; page.appendChild(el('div', 'phbar', [search, canEdit ? btn('+ Add phlebotomist', '', function () { edit(null); }) : null]));
+    search.className = 'phsearch'; function shownNow() { return rows.filter(function (p) { return (!fd || p.district === fd) && (!ft || p.taluka === ft) && (!fs || p.name.toLowerCase().indexOf(fs.toLowerCase()) >= 0 || p.mobile.indexOf(fs) >= 0); }); }
+    function dl(kind) { var l = shownNow(); if (!l.length) { toast('Nothing to download.'); return; } var r = exportRows(l), d = new Date(Date.now() + 19800000).toISOString().slice(0, 10), nm = 'phlebotomists-' + d; if (kind === 'xlsx') saveBlob(xlsxBlob(r, 'Phlebotomists', [6, 24, 14, 18, 16, 16, 26, 12, 10, 14, 16, 12, 16, 12]), nm + '.xlsx'); else saveBlob(csvBlob(r), nm + '.csv'); toast(l.length + ' phlebotomist' + (l.length === 1 ? '' : 's') + ' downloaded'); }
+    page.appendChild(el('div', 'phbar', [search, btn('Download Excel', 'ghost', function () { dl('xlsx'); }), btn('Download CSV', 'ghost', function () { dl('csv'); }), canEdit ? btn('+ Add phlebotomist', '', function () { edit(null); }) : null]));
     page.appendChild(sumBox); page.appendChild(listBox);
     load().then(function () { done(); });
   };
