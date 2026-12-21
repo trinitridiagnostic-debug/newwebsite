@@ -97,7 +97,7 @@ function sView($o, $full = true) {
     'ref_doctor' => $o['ref_doctor'], 'ref_doc_mobile' => $o['ref_doc_mobile'] ?? '', 'kind' => $o['kind'], 'notes' => $o['notes'], 'tests' => $tests, 'subtotal' => $sub, 'discount' => (int)$o['discount'], 'amount' => (int)$o['amount'],
     'paid' => (int)$o['paid'], 'due' => max(0, (int)$o['amount'] - (int)$o['paid']), 'pay_mode' => $o['pay_mode'], 'status' => $o['status'], 'res_status' => $o['res_status'],
     'times' => json_decode($o['times'], true) ?: new stdClass, 'created' => (int)$o['created'], 'hasReport' => !empty($o['report_file']), 'approved_by' => $o['approved_by'],
-    'approved_at' => $o['approved_at'] === null ? null : (int)$o['approved_at'], 'created_by' => $o['created_by'],
+    'approved_at' => $o['approved_at'] === null ? null : (int)$o['approved_at'], 'doc_sent_at' => empty($o['doc_sent_at']) ? null : (int)$o['doc_sent_at'], 'created_by' => $o['created_by'],
     'addr' => (string)($o['addr'] ?? ''), 'slot_at' => ($o['slot_at'] ?? null) === null ? null : (int)$o['slot_at'], 'ph_id' => $o['ph_id'] ?? null, 'ph_status' => $o['ph_status'] ?? null];
   if ($full) $v['results'] = $o['results'] ? json_decode($o['results'], true) : [];
   return $v;
@@ -406,12 +406,20 @@ function staff($path, $m) {
       $t = json_decode($o['times'], true) ?: []; if (empty($t['completed'])) $t['completed'] = $now;
       q("UPDATE orders SET report_name=?, report_size=?, report_file=?, status='completed', res_status='approved', approved_by=?, approved_title=?, approved_at=?, times=? WHERE id=?",
         [$name, strlen($raw), $file, $s['name'], $s['title'], $now, json_encode($t), $o['id']]);
+      if (cfg()['doctor_report_auto'] !== '0' && empty($o['doc_sent_at']) && (!empty($o['ref_doc_mobile']) || !empty($o['ref_doctor']))) {
+        try { require_once __DIR__ . '/otp.php'; sendReportToDoctor(sFresh($o['id'])); } catch (Throwable $e) { error_log('[trinetri-portal] doctor send: ' . $e->getMessage()); }
+      }
       out(['order' => sView(sFresh($o['id']))]);
     }
     if ($act === 'notify' && $m === 'POST') {
       need($s, 'results');
       if (empty($o['report_file'])) throw bad('Send the report first.');
       require_once __DIR__ . '/otp.php'; sendReportWhatsApp($o); out(['ok' => true]);
+    }
+    if ($act === 'notify-doctor' && $m === 'POST') {
+      need($s, 'results');
+      if (empty($o['report_file'])) throw bad('Send the report first.');
+      require_once __DIR__ . '/otp.php'; sendReportToDoctor($o); out(['ok' => true, 'order' => sView(sFresh($o['id']))]);
     }
     if ($act === 'invoice' && $m === 'GET') { need($s, 'view'); require_once __DIR__ . '/pay.php'; pdfOut(buildInvoicePdf($o), preg_replace('/[^A-Za-z0-9._-]/', '_', $o['code']) . '-invoice.pdf'); }
     if ($act === 'report' && $m === 'GET') {

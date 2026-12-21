@@ -477,7 +477,9 @@
     if (o.res_status === 'approved' && o.hasReport) {
       card.appendChild(el('div', 'row', [el('span', 'badge2 b-completed', 'Report sent' + (o.approved_at ? ' on ' + fdt(o.approved_at) : '')),
         el('button', { type: 'button', class: 'btn sm', text: 'View report (PDF)', onclick: function () { openPdf('/staff/orders/' + code + '/report'); } }),
-        el('button', { type: 'button', class: 'btn sm ghost', text: 'Send on WhatsApp', onclick: function () { LAB.notifyReport(o, true); } })]));
+        el('button', { type: 'button', class: 'btn sm ghost', text: 'Send on WhatsApp', onclick: function () { LAB.notifyReport(o, true); } })].concat(o.ref_doctor ? [el('button', { type: 'button', class: 'btn sm ghost', text: o.doc_sent_at ? 'Resend to doctor' : 'Send to doctor', onclick: function () {
+          api('POST', '/staff/orders/' + code + '/notify-doctor').then(function () { toast('Report sent to ' + o.ref_doctor + ' on WhatsApp.'); }, function (e) { toast(e.message); }); } })] : [])));
+      if (o.ref_doctor) card.appendChild(el('p', { class: 'note', text: o.doc_sent_at ? 'Sent to ' + o.ref_doctor + ' on ' + fdt(o.doc_sent_at) + '.' : 'Referring doctor: ' + o.ref_doctor + ' (sent automatically when the report is approved, if a mobile number is saved).' }));
       card.appendChild(el('p', { class: 'note', text: 'The customer can see and download this report in their account (Order ID with the PIN, or automatically when they log in with this mobile number).' }));
     }
     if (!can('results')) { if (!o.hasReport) card.appendChild(el('p', { class: 'note', text: 'No report yet.' })); return card; }
