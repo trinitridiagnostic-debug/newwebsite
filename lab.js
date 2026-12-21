@@ -117,7 +117,7 @@
     ['orders', 'Orders', 'view', 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'],
     ['patients', 'Patients', 'view', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21c1-4 4-6 8-6s7 2 8 6'],
     ['visits', 'Home visits', 'dispatch', 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
-    ['phlebs', 'Phlebotomists', 'dispatch', 'M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5'],
+    ['phlebs', 'Phlebotomists', 'assign', 'M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5'],
     ['refdocs', 'Referring doctors', 'billing', 'M12 3a4 4 0 100 8 4 4 0 000-8zM5 21v-3a5 5 0 015-5h4a5 5 0 015 5v3M12 13v4M10 15h4'],
     ['barcodes', 'Barcode labels', 'stock', 'M4 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14'],
     ['screening', 'Phlebo screening', 'dispatch', 'M9 5h10M9 12h10M9 19h10M4 5l1 1 2-2M4 12l1 1 2-2M4 19l1 1 2-2'],
