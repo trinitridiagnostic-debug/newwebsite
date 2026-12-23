@@ -149,10 +149,54 @@
         function addNote() { if (!nt.value.trim()) return; api('POST', '/staff/crm/leads/' + id + '/note', { text: nt.value }).then(function () { draw({ status: stS.value, fu: fu.value, as: as ? as.value : null }); }).catch(function (e) { toast(e.message); }); }
         nt.addEventListener('keydown', function (e) { if (e.key === 'Enter') addNote(); });
         box.appendChild(el('div', 'row', [nt, btn('Add note', 'ghost', addNote)]));
+        box.appendChild(callsBlock(d, id, function () { draw({ status: stS.value, fu: fu.value, as: as ? as.value : null }); }));
         box.appendChild(el('div', 'tline', d.log.map(function (g) { return el('div', 'tl k-' + g.kind, [el('div', { class: 'tt', text: g.text }), el('div', { class: 'note', text: g.who + ' · ' + L.fdt(g.at) })]); })));
       }).catch(function (e) { box.textContent = ''; box.appendChild(el('p', { class: 'msg err', text: e.message })); });
     }
     draw();
+  }
+
+
+  /* ---------- call log and recordings ---------- */
+  var CALLOUT = [['talked', 'Spoke to customer'], ['interested', 'Interested'], ['callback', 'Call back later'], ['booked', 'Booked'], ['not_interested', 'Not interested'], ['not_answered', 'Not answered'], ['busy', 'Busy'], ['switched_off', 'Switched off'], ['wrong_number', 'Wrong number']];
+  function dur(s) { s = +s || 0; return s ? Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) : '-'; }
+  function uploadRec(callId, file, done) {
+    if (!file) return; if (file.size > 25 * 1024 * 1024) return toast('The recording must be under 25 MB.');
+    toast('Uploading the recording...'); api('POST', '/staff/crm/calls/' + callId + '/recording', undefined, { raw: file }).then(function () { toast('Recording attached'); done(); }).catch(function (e) { toast(e.message); });
+  }
+  function callsBlock(d, leadId, redraw) {
+    var wrap = el('div', 'callsb'), calls = d.calls || [];
+    var hd = el('div', 'row', [el('h4', { text: 'Calls (' + calls.length + ')', style: 'margin:0' }), btn('Log a call', 'ghost', function () { logForm(); })]); wrap.appendChild(hd);
+    var form = el('div', 'form2'); form.hidden = true; wrap.appendChild(form);
+    function logForm() {
+      if (!form.hidden) { form.hidden = true; return; } form.hidden = false; form.textContent = '';
+      var oc = el('select', null, [el('option', { value: '', text: 'How did the call go?' })].concat(CALLOUT.map(function (x) { return el('option', { value: x[0], text: x[1] }); })));
+      var mi = el('input', { type: 'number', min: 0, max: 240, value: 0, 'aria-label': 'Minutes' }), se = el('input', { type: 'number', min: 0, max: 59, value: 0, 'aria-label': 'Seconds' }), nt = el('input', { maxlength: '300', placeholder: 'What was said (short)' });
+      var fl = el('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.amr,.aac,.wav,.ogg,.3gp' }), ms = el('span', 'msg');
+      form.appendChild(fld('Outcome', oc)); form.appendChild(fld('Minutes', mi)); form.appendChild(fld('Seconds', se)); form.appendChild(fld('Note', nt, 'full')); form.appendChild(fld('Recording from the phone (optional now, you can add it later)', fl, 'full'));
+      form.appendChild(el('div', 'row full', [btn('Save call', '', function () {
+        if (!oc.value) return say(ms, 'Choose how the call went.', 'err'); say(ms, 'Saving...', 'info');
+        api('POST', '/staff/crm/leads/' + leadId + '/calls', { outcome: oc.value, secs: (+mi.value || 0) * 60 + (+se.value || 0), note: nt.value }).then(function (r) {
+          if (fl.files[0]) uploadRec(r.id, fl.files[0], redraw); else { toast('Call saved'); redraw(); }
+        }).catch(function (e) { say(ms, e.message, 'err'); });
+      }), ms]));
+    }
+    var missing = calls.filter(function (c) { return c.needs_rec && !c.has_rec; });
+    if (missing.length) wrap.appendChild(el('p', { class: 'note', text: missing.length + ' call' + (missing.length === 1 ? ' has' : 's have') + ' no recording attached yet.' }));
+    wrap.appendChild(el('div', 'tline', calls.map(function (c) {
+      var act = el('div', 'row');
+      if (c.has_rec && d.can_play) {
+        var pl = btn('Play', 'ghost', function () { pl.disabled = true; api('GET', '/staff/crm/calls/' + c.id + '/recording', undefined, { blob: true }).then(function (b) { var au = el('audio', { controls: true, src: URL.createObjectURL(b), style: 'width:100%;margin-top:6px' }); act.parentNode.appendChild(au); au.play().catch(function () { }); pl.remove(); }).catch(function (e) { pl.disabled = false; toast(e.message); }); }); act.appendChild(pl);
+      } else if (c.has_rec) act.appendChild(el('span', { class: 'note', text: 'Recording attached' }));
+      else {
+        var fi = el('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.amr,.aac,.wav,.ogg,.3gp', hidden: true }); fi.addEventListener('change', function () { uploadRec(c.id, fi.files[0], redraw); });
+        act.appendChild(btn(c.needs_rec ? 'Attach recording' : 'Add recording', 'ghost', function () { fi.click(); })); act.appendChild(fi);
+      }
+      if (d.can_play) act.appendChild(btn('Delete', 'danger', function () { L.confirmBox('Delete this call entry' + (c.has_rec ? ' and its recording' : '') + '?', 'Delete', function () { api('POST', '/staff/crm/calls/' + c.id + '/delete', {}).then(redraw).catch(function (e) { toast(e.message); }); }); }));
+      return el('div', 'tl k-call', [el('div', { class: 'tt', text: (c.dir === 'in' ? 'Incoming: ' : '') + c.label + ' · ' + dur(c.secs) + (c.note ? ' · ' + c.note : '') }), el('div', { class: 'note', text: c.who + ' · ' + L.fdt(c.called) + (c.needs_rec && !c.has_rec ? ' · no recording' : '') }), act]);
+    })));
+    if (d.can_play) wrap.appendChild(el('p', { class: 'note', text: 'Recordings are kept for ' + d.keep_days + ' days, then deleted automatically (the call stays in the log). Only admins, managers and team leaders can play them.' }));
+    return wrap;
   }
 
   /* Excel / CSV import */
@@ -235,6 +279,9 @@
       function urlRow(label, u, help) { return el('div', 'urlrow', [el('b', { text: label }), el('code', { text: u }), copy(u, btn('Copy', 'ghost', function () { })), help ? el('div', { class: 'note', text: help }) : null]); }
       var aa = el('input', { type: 'checkbox', checked: s.auto_assign }); aa.addEventListener('change', function () { api('POST', '/staff/crm/settings', { auto_assign: aa.checked }).then(function () { toast(aa.checked ? 'New leads will be shared out automatically' : 'Automatic assignment is off'); }).catch(function (e) { toast(e.message); }); });
       page.appendChild(el('div', 'card', [el('h2', { text: 'Assigning new leads' }), el('label', 'chk', [aa, ' Share new leads automatically among active telecallers (the one with the fewest open leads gets the next lead)'])]));
+      var kd = el('input', { type: 'number', min: 7, max: 3650, value: s.call_keep_days || 90, style: 'width:100px' });
+      page.appendChild(el('div', 'card', [el('h2', { text: 'Call recordings' }), el('p', { class: 'note', text: 'Recordings attached to leads are deleted automatically after this many days. The call entry stays in the lead history.' }),
+        el('div', 'row', [fld('Keep recordings for (days)', kd), btn('Save', '', function () { api('POST', '/staff/crm/settings', { call_keep_days: +kd.value }).then(function () { toast('Saved'); }).catch(function (e) { toast(e.message); }); })])]));
       page.appendChild(el('div', 'card', [el('h2', { text: 'Lead links for each channel' }), el('p', { class: 'note', text: 'Give each link to the tool that sends you leads. Anything it sends (name, mobile, city, interest) lands in the CRM with the right source. The same mobile number is never added twice.' }),
         urlRow('Justdial', base + '/crm/in/justdial?key=' + key, 'Send this to your Justdial account manager as the "lead push URL" (GET or POST).'),
         urlRow('Facebook (via Zapier, Make, Pabbly or Meta CRM link)', base + '/crm/in/facebook?key=' + key, 'Use as the webhook URL of a Facebook Lead Ads connection.'),

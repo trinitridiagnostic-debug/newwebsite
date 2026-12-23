@@ -133,6 +133,31 @@ function crmUserView($u) { $n = one("SELECT COUNT(*) AS n FROM leads WHERE assig
 function crmCreatableRoles($s) { if ($s['role'] === 'admin') return CRM_ROLES; if (staff_can($s, 'crm_staff') && $s['role'] === 'manager') return ['telecaller', 'marketing', 'teamlead']; if (staff_can($s, 'crm_staff') && $s['role'] === 'teamlead') return ['telecaller']; return []; }
 function crmCanManageUser($s, $u) { if (!in_array($u['role'], CRM_ROLES, true)) return false; if ($s['role'] === 'admin') return true; if ($s['role'] === 'manager') return $u['role'] !== 'manager'; if ($s['role'] === 'teamlead') return $u['role'] === 'telecaller' && $u['team_lead'] === $s['id']; return false; }
 
+
+/* ---------- call log + recordings (recordings come from the telecaller's phone and are attached to the lead) ---------- */
+const CRM_CALL_OUT = ['talked' => 'Spoke to customer', 'interested' => 'Interested', 'callback' => 'Call back later', 'booked' => 'Booked', 'not_interested' => 'Not interested', 'not_answered' => 'Not answered', 'busy' => 'Busy', 'switched_off' => 'Switched off', 'wrong_number' => 'Wrong number'];
+const CRM_CALL_TALKED = ['talked', 'interested', 'callback', 'booked', 'not_interested'];   /* these should have a recording */
+function crmCallDir() { $d = cfg()['storage_dir'] . '/calls'; if (!is_dir($d)) @mkdir($d, 0755, true); return $d; }
+function crmCallKeep() { $n = (int)crmSetting('call_keep_days', '90'); return ($n >= 7 && $n <= 3650) ? $n : 90; }
+/* once a day: recordings older than the keep period are deleted (the call itself stays in the log) */
+function crmCallPurge() {
+  $mark = crmCallDir() . '/.purged-' . date('Ymd'); if (is_file($mark)) return; @file_put_contents($mark, '1'); foreach (glob(crmCallDir() . '/.purged-*') ?: [] as $f) if ($f !== $mark) @unlink($f);
+  foreach (all('SELECT id, rec_file FROM crm_calls WHERE rec_file IS NOT NULL AND created<?', [nowms() - crmCallKeep() * 86400000]) as $c) { @unlink(crmCallDir() . '/' . $c['rec_file']); q('UPDATE crm_calls SET rec_file=NULL, rec_size=NULL WHERE id=?', [$c['id']]); }
+}
+function crmAudioKind($raw) {
+  if (strlen($raw) < 16) return null; $h = substr($raw, 0, 12);
+  if (substr($h, 4, 4) === 'ftyp') return ['m4a', 'audio/mp4'];
+  if (substr($h, 0, 5) === '#!AMR') return ['amr', 'audio/amr'];
+  if (substr($h, 0, 4) === 'RIFF' && substr($h, 8, 4) === 'WAVE') return ['wav', 'audio/wav'];
+  if (substr($h, 0, 4) === 'OggS') return ['ogg', 'audio/ogg'];
+  if (substr($h, 0, 4) === "\x1a\x45\xdf\xa3") return ['webm', 'audio/webm'];
+  if (substr($h, 0, 3) === 'ID3' || (ord($h[0]) === 0xFF && (ord($h[1]) & 0xE0) === 0xE0)) return ['mp3', 'audio/mpeg'];
+  return null;
+}
+function crmCallView($c, $who, $canPlay) {
+  return ['id' => $c['id'], 'dir' => $c['dir'], 'outcome' => $c['outcome'], 'label' => CRM_CALL_OUT[$c['outcome']] ?? $c['outcome'], 'secs' => (int)$c['secs'], 'note' => (string)$c['note'], 'who' => $who, 'called' => (int)$c['called'],
+    'has_rec' => !empty($c['rec_file']), 'rec_size' => (int)$c['rec_size'], 'needs_rec' => in_array($c['outcome'], CRM_CALL_TALKED, true), 'can_play' => $canPlay];
+}
 function crmRoutes($path, $m, $s) {
   if (strpos($path, '/staff/crm') !== 0) return;
   need($s, 'crm');
@@ -148,7 +173,7 @@ function crmRoutes($path, $m, $s) {
     out(['by_status' => $by, 'by_source' => $src, 'today' => (int)$new, 'due' => (int)$due, 'unassigned' => (int)$unas, 'booked_month' => (int)$won, 'total' => array_sum($by)]);
   }
   if ($path === '/staff/crm/insights' && $m === 'GET') {
-    list($w, $p) = crmScope($s); $days = in_array((int)($_GET['days'] ?? 30), [7, 30, 90], true) ? (int)$_GET['days'] : 30;
+    list($w, $p) = crmScope($s); $days = in_array((int)($_GET['days'] ?? 30), [7, 30, 90], true) ? (int)($_GET['days'] ?? 30) : 30;
     $wide = staff_can($s, 'crm_all') || staff_can($s, 'crm_team'); $who = $wide ? (string)($_GET['assignee'] ?? '') : '';
     if ($who === 'none') { $w .= " AND (assigned_to IS NULL OR assigned_to='')"; } elseif ($who !== '') { $w .= ' AND assigned_to=?'; $p[] = $who; }
     $ist = new DateTimeZone('Asia/Kolkata'); $t0 = (new DateTime('today', $ist))->getTimestamp() * 1000; $from = $t0 - ($days - 1) * 86400000; $now = nowms();
@@ -240,7 +265,7 @@ function crmRoutes($path, $m, $s) {
     if ($act === 'status' && !in_array($stt, crmStatusKeys(), true)) throw bad('Choose a status.');
     foreach ($ids as $id) {
       $l = null; try { $l = crmLeadScoped($s, $id); } catch (HttpErr $e) { continue; }
-      if ($act === 'delete') { q('DELETE FROM lead_log WHERE lead_id=?', [$id]); q('DELETE FROM leads WHERE id=?', [$id]); $n++; continue; }
+      if ($act === 'delete') { foreach (all('SELECT rec_file FROM crm_calls WHERE lead_id=?', [$id]) as $x) if ($x['rec_file']) @unlink(crmCallDir() . '/' . basename($x['rec_file'])); q('DELETE FROM crm_calls WHERE lead_id=?', [$id]); q('DELETE FROM lead_log WHERE lead_id=?', [$id]); q('DELETE FROM leads WHERE id=?', [$id]); $n++; continue; }
       if (!crmCanEdit($s, $l) && $act !== 'assign') continue;
       if ($act === 'assign') { q('UPDATE leads SET assigned_to=?, updated=? WHERE id=?', [$to !== '' ? $to : null, nowms(), $id]); $nm = $to !== '' ? one('SELECT name FROM staff WHERE id=?', [$to])['name'] : 'nobody'; crmLog($id, $s['id'], 'assign', 'Assigned to ' . $nm); }
       else { q('UPDATE leads SET status=?, updated=? WHERE id=?', [$stt, nowms(), $id]); crmLog($id, $s['id'], 'status', 'Status set to ' . str_replace('_', ' ', $stt)); }
@@ -248,15 +273,57 @@ function crmRoutes($path, $m, $s) {
     }
     out(['changed' => $n]);
   }
-  if (preg_match('#^/staff/crm/leads/([^/]+)(?:/(note|assign|delete))?$#', $path, $r)) {
+  /* ----- calls ----- */
+  if ($path === '/staff/crm/calls/summary' && $m === 'GET') {
+    list($w, $p) = crmScope($s); $days = in_array((int)($_GET['days'] ?? 30), [7, 30, 90], true) ? (int)($_GET['days'] ?? 30) : 30; $wide = staff_can($s, 'crm_all') || staff_can($s, 'crm_team');
+    $from = (new DateTime('today', new DateTimeZone('Asia/Kolkata')))->getTimestamp() * 1000 - ($days - 1) * 86400000;
+    $extra = $wide ? '' : ' AND c.staff_id=?'; $pp = array_merge([$from], $p, $wide ? [] : [$s['id']]);
+    $rows = all("SELECT c.*, l.name AS lname, l.mobile AS lmobile, st.name AS sname FROM crm_calls c JOIN leads l ON l.id=c.lead_id LEFT JOIN staff st ON st.id=c.staff_id WHERE c.called>=? AND l.id IN (SELECT id FROM leads WHERE $w)$extra ORDER BY c.called DESC", $pp);
+    $ag = []; $tot = ['calls' => 0, 'talked' => 0, 'secs' => 0, 'with_rec' => 0, 'missing' => 0]; $miss = []; $byOut = [];
+    foreach ($rows as $c) { $k = (string)$c['staff_id']; if (!isset($ag[$k])) $ag[$k] = ['id' => $k, 'name' => $c['sname'] ?: 'Removed user', 'calls' => 0, 'talked' => 0, 'secs' => 0, 'with_rec' => 0, 'missing' => 0];
+      $need = in_array($c['outcome'], CRM_CALL_TALKED, true); $has = !empty($c['rec_file']); $byOut[$c['outcome']] = ($byOut[$c['outcome']] ?? 0) + 1;
+      foreach ([&$ag[$k], &$tot] as &$t) { $t['calls']++; if ($need) $t['talked']++; $t['secs'] += (int)$c['secs']; if ($has) $t['with_rec']++; if ($need && !$has) $t['missing']++; } unset($t);
+      if ($need && !$has && count($miss) < 40) $miss[] = ['id' => $c['id'], 'lead_id' => $c['lead_id'], 'lead' => $c['lname'], 'mobile' => $c['lmobile'], 'who' => $c['sname'] ?: '', 'outcome' => CRM_CALL_OUT[$c['outcome']] ?? $c['outcome'], 'called' => (int)$c['called']]; }
+    usort($ag, function ($x, $y) { return $y['calls'] <=> $x['calls']; });
+    out(['days' => $days, 'wide' => $wide, 'totals' => $tot, 'agents' => array_values($ag), 'missing' => $miss, 'by_outcome' => $byOut, 'keep_days' => crmCallKeep()]);
+  }
+  if (preg_match('#^/staff/crm/calls/([A-Za-z0-9_-]+)/(recording|delete)$#', $path, $r)) {
+    $c = one('SELECT * FROM crm_calls WHERE id=?', [$r[1]]); if (!$c) throw new HttpErr(404, 'Call not found.'); $l = crmLeadScoped($s, $c['lead_id']);
+    if ($r[2] === 'recording' && $m === 'GET') {
+      need($s, 'call_play'); $f = crmCallDir() . '/' . basename((string)$c['rec_file']); if (empty($c['rec_file']) || !is_file($f)) throw new HttpErr(404, 'There is no recording for this call (it may have passed the keep period).');
+      header('Content-Type: ' . ($c['rec_mime'] ?: 'audio/mpeg')); header('Content-Length: ' . filesize($f)); header('Cache-Control: private, no-store'); readfile($f); exit;
+    }
+    if ($r[2] === 'recording' && ($m === 'POST' || $m === 'PUT')) {
+      if ($c['staff_id'] !== $s['id'] && !staff_can($s, 'call_play')) throw new HttpErr(403, 'Only the person who made the call can attach its recording.');
+      $raw = (string)file_get_contents('php://input'); if (strlen($raw) > 25 * 1024 * 1024) throw new HttpErr(413, 'The recording must be under 25 MB.');
+      $k = crmAudioKind($raw); if (!$k) throw bad('That is not an audio recording (mp3, m4a, amr, wav or ogg).');
+      if (!empty($c['rec_file'])) @unlink(crmCallDir() . '/' . basename($c['rec_file']));
+      $fn = $c['id'] . '.' . $k[0]; if (@file_put_contents(crmCallDir() . '/' . $fn, $raw, LOCK_EX) === false) throw new Exception('Cannot save the recording.');
+      q('UPDATE crm_calls SET rec_file=?, rec_size=?, rec_mime=? WHERE id=?', [$fn, strlen($raw), $k[1], $c['id']]); crmLog($c['lead_id'], $s['id'], 'call', 'Call recording attached'); crmCallPurge(); out(['ok' => true]);
+    }
+    if ($r[2] === 'delete' && $m === 'POST') {
+      need($s, 'call_play'); if (!empty($c['rec_file'])) @unlink(crmCallDir() . '/' . basename($c['rec_file'])); q('DELETE FROM crm_calls WHERE id=?', [$c['id']]); crmLog($c['lead_id'], $s['id'], 'call', 'Call entry deleted'); out(['ok' => true]);
+    }
+    throw new HttpErr(405, 'Method not allowed');
+  }
+  if (preg_match('#^/staff/crm/leads/([^/]+)(?:/(note|assign|delete|calls))?$#', $path, $r)) {
     $id = rawurldecode($r[1]); $act = $r[2] ?? ''; $l = crmLeadScoped($s, $id);
     if ($m === 'GET' && $act === '') {
       $log = all('SELECT g.*, s.name AS who FROM lead_log g LEFT JOIN staff s ON s.id=g.staff_id WHERE g.lead_id=? ORDER BY g.created DESC, g.id DESC LIMIT 100', [$id]);
       out(['lead' => crmView($l), 'can_edit' => crmCanEdit($s, $l), 'can_assign' => staff_can($s, 'crm_assign'), 'can_delete' => staff_can($s, 'crm_delete'),
+        'calls' => array_map(function ($c) use ($s) { $w = $c['staff_id'] ? one('SELECT name FROM staff WHERE id=?', [$c['staff_id']]) : null; return crmCallView($c, $w ? $w['name'] : '', staff_can($s, 'call_play')); }, all('SELECT * FROM crm_calls WHERE lead_id=? ORDER BY called DESC LIMIT 100', [$id])), 'can_play' => staff_can($s, 'call_play'), 'keep_days' => crmCallKeep(),
         'log' => array_map(function ($g) { return ['kind' => $g['kind'], 'text' => $g['text'], 'who' => $g['who'] ?: 'System', 'at' => (int)$g['created']]; }, $log)]);
     }
     if ($m !== 'POST') throw new HttpErr(405, 'Method not allowed');
-    if ($act === 'delete') { need($s, 'crm_delete'); q('DELETE FROM lead_log WHERE lead_id=?', [$id]); q('DELETE FROM leads WHERE id=?', [$id]); out(['ok' => true]); }
+    if ($act === 'calls') {
+      if (!crmCanEdit($s, $l) && !staff_can($s, 'crm_all')) throw new HttpErr(403, 'Your role does not allow this.');
+      $b = body(); $oc = (string)field($b, 'outcome'); if (!isset(CRM_CALL_OUT[$oc])) throw bad('Choose how the call went.');
+      $secs = max(0, min(14400, (int)field($b, 'secs'))); $called = (int)field($b, 'called'); if ($called < 1 || $called > nowms() + 3600000) $called = nowms(); $cid = rnd(10);
+      q('INSERT INTO crm_calls (id, lead_id, staff_id, dir, outcome, secs, note, called, created) VALUES (?,?,?,?,?,?,?,?,?)', [$cid, $id, $s['id'], field($b, 'dir') === 'in' ? 'in' : 'out', $oc, $secs, clean(field($b, 'note'), 300), $called, nowms()]);
+      crmLog($id, $s['id'], 'call', (field($b, 'dir') === 'in' ? 'Incoming call: ' : 'Call: ') . CRM_CALL_OUT[$oc] . ($secs ? ' (' . intdiv($secs, 60) . ':' . str_pad((string)($secs % 60), 2, '0', STR_PAD_LEFT) . ')' : '') . (clean(field($b, 'note'), 300) !== '' ? ' - ' . clean(field($b, 'note'), 300) : ''));
+      q('UPDATE leads SET updated=? WHERE id=?', [nowms(), $id]); out(['id' => $cid]);
+    }
+    if ($act === 'delete') { need($s, 'crm_delete'); foreach (all('SELECT rec_file FROM crm_calls WHERE lead_id=?', [$id]) as $x) if ($x['rec_file']) @unlink(crmCallDir() . '/' . basename($x['rec_file'])); q('DELETE FROM crm_calls WHERE lead_id=?', [$id]); q('DELETE FROM lead_log WHERE lead_id=?', [$id]); q('DELETE FROM leads WHERE id=?', [$id]); out(['ok' => true]); }
     if ($act === 'note') {
       if (!crmCanEdit($s, $l) && !staff_can($s, 'crm_all')) throw new HttpErr(403, 'Your role does not allow this.');
       $t = clean(field(body(), 'text'), 500); if ($t === '') throw bad('Write the note.'); crmLog($id, $s['id'], 'note', $t); q('UPDATE leads SET updated=? WHERE id=?', [nowms(), $id]); out(['ok' => true]);
@@ -335,13 +402,14 @@ function crmRoutes($path, $m, $s) {
   }
   if ($path === '/staff/crm/settings' && $m === 'GET') {
     need($s, 'crm_settings'); $c = cfg(); $base = rtrim($c['public_url'], '/') . '/portal-api';
-    out(['intake_key' => crmKey(), 'auto_assign' => crmSetting('auto_assign', '0') === '1', 'base' => $base, 'meta_ready' => $c['meta_page_token'] !== '', 'sources' => crmSourceKeys()]);
+    out(['intake_key' => crmKey(), 'auto_assign' => crmSetting('auto_assign', '0') === '1', 'base' => $base, 'meta_ready' => $c['meta_page_token'] !== '', 'sources' => crmSourceKeys(), 'call_keep_days' => crmCallKeep()]);
   }
   if ($path === '/staff/crm/settings' && $m === 'POST') {
     need($s, 'crm_settings'); $b = body();
     if (array_key_exists('auto_assign', $b)) crmSet('auto_assign', $b['auto_assign'] ? '1' : '0');
+    if (array_key_exists('call_keep_days', $b)) { $n = (int)$b['call_keep_days']; if ($n < 7 || $n > 3650) throw bad('Keep recordings for 7 to 3650 days.'); crmSet('call_keep_days', (string)$n); }
     if (!empty($b['new_key'])) crmSet('intake_key', rnd(18));
-    $c = cfg(); out(['intake_key' => crmKey(), 'auto_assign' => crmSetting('auto_assign', '0') === '1', 'base' => rtrim($c['public_url'], '/') . '/portal-api', 'meta_ready' => $c['meta_page_token'] !== '', 'sources' => crmSourceKeys()]);
+    $c = cfg(); out(['intake_key' => crmKey(), 'auto_assign' => crmSetting('auto_assign', '0') === '1', 'base' => rtrim($c['public_url'], '/') . '/portal-api', 'meta_ready' => $c['meta_page_token'] !== '', 'sources' => crmSourceKeys(), 'call_keep_days' => crmCallKeep()]);
   }
   throw new HttpErr(404, 'Not found');
 }

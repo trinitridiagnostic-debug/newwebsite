@@ -58,7 +58,18 @@
       return el('div', 'tbl-wrap', tb);
     }
 
-    function draw() {
+    function draw() { drawMain(); callsAppend(); }
+    function callsAppend() {
+      var d = st.callsD && st.callsDays === st.days ? Promise.resolve(st.callsD) : api('GET', '/staff/crm/calls/summary?days=' + st.days).then(function (r) { st.callsD = r; st.callsDays = st.days; return r; });
+      d.then(function (C) {
+        if (!C || !C.totals.calls || !root.isConnected || root.querySelector('.callsum')) return;
+        var T = C.totals, tb = el('table', 'tbl', [el('thead', null, el('tr', null, ['Agent', 'Calls', 'Spoke to customer', 'Talk time', 'Recordings', 'Missing'].map(function (h, i) { return el('th', { class: i ? 'num' : '', text: h }); }))),
+          el('tbody', null, C.agents.map(function (a) { return el('tr', null, [el('td', { text: a.name }), el('td', 'num', String(a.calls)), el('td', 'num', String(a.talked)), el('td', 'num', Math.round(a.secs / 60) + ' min'), el('td', 'num', String(a.with_rec)), el('td', { class: 'num', style: a.missing ? 'color:#b3261e;font-weight:600' : '', text: String(a.missing) })]); }))]);
+        var ml = C.missing.length ? el('div', null, [el('h3', { text: 'Calls with no recording yet', style: 'margin:14px 0 6px;font-size:13px' }), el('div', 'tbl-wrap', el('table', 'tbl', el('tbody', null, C.missing.map(function (m) { return el('tr', 'clk', [el('td', null, [el('b', { text: m.lead }), el('div', { class: 'note', text: m.mobile })]), el('td', { text: m.outcome }), el('td', { text: m.who }), el('td', { text: L.fdt(m.called) })]); }))))]) : el('p', { class: 'note', text: 'Every call that needed a recording has one.' });
+        root.appendChild(el('section', 'card callsum', [el('h2', { text: 'Calls and recordings' }), el('p', { class: 'note', text: T.calls + ' calls · ' + T.talked + ' spoke to the customer · ' + Math.round(T.secs / 60) + ' min talk time · ' + T.with_rec + ' recordings · ' + T.missing + ' missing. Recordings are deleted after ' + C.keep_days + ' days.' }), el('div', 'tbl-wrap', tb), ml]));
+      }).catch(function () { });
+    }
+    function drawMain() {
       if (!D) return; root.textContent = ''; root.appendChild(tipEl);
       var ST = L.crmLab.ST, SRC = L.crmLab.SRC, wide = D.wide, t = D.totals, days = D.daily.map(function (x) { return x.d; });
       /* controls */
@@ -132,7 +143,7 @@
     }
     function load() {
       api('GET', '/staff/crm/insights?days=' + st.days + (st.who ? '&assignee=' + encodeURIComponent(st.who) : '')).then(function (r) {
-        D = r; if (!D.people) D.people = L.crmPeople || []; draw();
+        D = r; if (!D.people) D.people = L.crmPeople || []; st.callsD = null; draw();
       }).catch(function (e) { root.textContent = ''; root.appendChild(el('p', { class: 'empty', text: e.message })); });
     }
     page.appendChild(root);

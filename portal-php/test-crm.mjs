@@ -115,6 +115,25 @@ try {
     await call('POST', `/staff/crm/leads/${lead.id}`, { token: MG, body: { status: 'contacted', source: 'manual' } });
     ok((await call('POST', '/staff/crm/options/delete', { token: MG, body: { type: 'status', key: 'sample_collected' } })).s === 200, 'unused custom status can be removed');
     ok((await call('POST', '/staff/crm/options/delete', { token: MG, body: { type: 'status', key: 'booked' } })).s === 400, 'built-in status cannot be removed'); }
+  // call log + recordings
+  { const mine = (await call('GET', '/staff/crm/leads', { token: TC1 })).j.leads; ok(mine.length > 0, 'telecaller has a lead to call'); const L1 = mine[0].id;
+    ok((await call('POST', `/staff/crm/leads/${L1}/calls`, { token: TC1, body: { outcome: 'nonsense' } })).s === 400, 'bad call outcome refused');
+    r = await call('POST', `/staff/crm/leads/${L1}/calls`, { token: TC1, body: { outcome: 'interested', secs: 125, note: 'wants thyroid test' } }); ok(r.s === 200 && r.j.id, 'telecaller logs a call'); const CID = r.j.id;
+    const mp3 = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]), Buffer.alloc(200, 1)]);
+    ok((await call('POST', `/staff/crm/calls/${CID}/recording`, { token: TC1, raw: Buffer.from('not audio at all, just some text bytes') })).s === 400, 'a non-audio file is refused');
+    ok((await call('POST', `/staff/crm/calls/${CID}/recording`, { token: TC1, raw: mp3, headers: { 'Content-Type': 'audio/mpeg' } })).s === 200, 'telecaller attaches the recording to own call');
+    r = await call('GET', `/staff/crm/leads/${L1}`, { token: TC1 }); ok(r.j.calls.length === 1 && r.j.calls[0].has_rec && r.j.calls[0].can_play === false && r.j.calls[0].secs === 125, 'lead shows the call with a recording flag');
+    ok((await call('GET', `/staff/crm/calls/${CID}/recording`, { token: TC1 })).s === 403, 'telecaller cannot play recordings');
+    r = await call('GET', `/staff/crm/calls/${CID}/recording`, { token: A }); ok(r.s === 200 && r.t.length >= 100, 'admin can play the recording');
+    ok((await call('GET', `/staff/crm/calls/${CID}/recording`, { token: MG })).s === 200, 'manager can play the recording');
+    ok((await call('POST', `/staff/crm/calls/${CID}/delete`, { token: TC1, body: {} })).s === 403, 'telecaller cannot delete call entries');
+    r = await call('POST', `/staff/crm/leads/${L1}/calls`, { token: TC1, body: { outcome: 'talked', secs: 60 } });
+    r = await call('GET', '/staff/crm/calls/summary?days=30', { token: A }); ok(r.s === 200 && r.j.totals.calls === 2 && r.j.totals.missing === 1 && r.j.missing.length === 1 && r.j.agents.length >= 1, 'summary counts calls and lists the one with no recording');
+    r = await call('GET', '/staff/crm/calls/summary', { token: TC1 }); ok(r.s === 200 && r.j.wide === false && r.j.totals.calls === 2, 'telecaller summary covers only own calls');
+    const L2 = (await call('GET', '/staff/crm/leads', { token: A })).j.leads.find((x) => x.assigned_to && x.assigned_to !== mine[0].assigned_to); if (L2) { ok((await call('POST', `/staff/crm/leads/${L2.id}/calls`, { token: TC1, body: { outcome: 'talked' } })).s === 404, 'telecaller cannot log a call on a lead outside their scope'); }
+    ok((await call('POST', '/staff/crm/settings', { token: MG, body: { call_keep_days: 3 } })).s === 400, 'keep period must be 7 days or more');
+    ok((await call('POST', '/staff/crm/settings', { token: MG, body: { call_keep_days: 60 } })).j.call_keep_days === 60, 'manager sets the keep period');
+    ok((await call('POST', `/staff/crm/calls/${CID}/delete`, { token: A, body: {} })).s === 200, 'admin deletes a call entry and its file'); }
   // disabling a telecaller releases open leads
   r = await call('POST', `/staff/crm/users/${tc1}`, { token: TL, body: { active: false } }); ok(r.s === 200 && r.j.user.active === false, 'team leader disables own telecaller');
   ok((await call('POST', `/staff/crm/users/${tc2}`, { token: TL, body: { active: false } })).s === 404, 'team leader cannot manage another team');

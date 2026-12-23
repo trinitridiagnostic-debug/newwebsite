@@ -3,13 +3,13 @@
    Staff log in with username + password and get a token. What each person may do depends on their role. */
 
 const ROLE_CAN = [
-  'admin'      => ['new_order', 'discount', 'collect', 'catalog', 'delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'b2b'],
+  'admin'      => ['new_order', 'discount', 'collect', 'catalog', 'delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'call_play', 'b2b'],
   'reception'  => ['new_order', 'discount', 'collect', 'view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
   'technician' => ['discount', 'collect', 'view', 'status', 'results', 'stock', 'assign', 'dispatch', 'edit_tests'],
   'telecaller' => ['crm', 'crm_add', 'new_order'],   /* may also create orders (no payments, no discounts) */
   'marketing'  => ['crm', 'crm_add', 'crm_import', 'crm_all'],
-  'teamlead'   => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_team', 'crm_staff'],
-  'manager'    => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings'],
+  'teamlead'   => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_team', 'crm_staff', 'call_play'],
+  'manager'    => ['crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'call_play'],
   'doctor'     => ['dr'],      /* referring-doctor partners: only the doctor app */
   'catalog'    => ['catalog'],   /* catalog manager: adds and edits tests and packages from admin.html only */
   'phleb_lead' => ['assign', 'attendance', 'phleb_manage'],   /* phlebotomist team lead: manages the phlebotomists from the TL app only */
