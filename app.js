@@ -60,7 +60,7 @@
     var z=p.img?'<button type="button" class="zoom" data-full="'+esc(p.imgFull||p.img)+'" aria-label="View the '+esc(p.name)+' poster full size"><img src="'+esc(p.img)+'" alt="'+esc(p.name)+' poster: '+esc(inr(p.price))+(p.mrp?' instead of '+esc(inr(p.mrp)):'')+'" width="720" height="720" loading="lazy"></button>':'';
     return '<article class="card pkc pkc-feat" aria-label="'+esc(p.name)+'"><div class="pkc-body"><span class="tag" style="color:var(--teal)">'+esc(p.tag||'Offer package')+'</span><h3>'+esc(p.name)+'</h3>'+
       '<div class="price">'+(p.mrp?'<s>'+inr(p.mrp)+'</s>':'')+'<b>'+inr(p.price)+'</b><span>'+esc(p.label||'Offer price')+'</span></div>'+
-      '<p class="free">'+esc(p.note||'Free home collection')+'</p><a class="btn" href="book.html" data-pick="'+esc(p.name)+'">Book this</a></div>'+z+'</article>';
+      '<p class="free">'+esc(p.note||'Free home collection')+'</p>'+((p.includes||[]).length?'<details class="pkincl"><summary>What is included</summary><ul>'+p.includes.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></details>':'')+'<a class="btn" href="book.html" data-pick="'+esc(p.name)+'">Book this</a></div>'+z+'</article>';
   }
   $$('#pkrail,.pkfg').forEach(function(box){box.innerHTML=PKS.map(pkCard).join('');});
   ['#ts','#hq-pk'].forEach(function(q){
@@ -68,6 +68,9 @@
     $$('option',s0).slice(1).forEach(function(o){o.remove();});
     PKS.forEach(function(p){var o=document.createElement('option');o.textContent=p.name;s0.appendChild(o);});
   });
+  (function(){var s=$('#ts');if(!s)return;var n=document.createElement('div');n.className='pkincl-note';n.setAttribute('aria-live','polite');s.parentNode.appendChild(n);
+    function show(){var p=PKS.filter(function(x){return x.name===s.value;})[0];n.innerHTML=p&&(p.includes||[]).length?'<b>Tests included in '+esc(p.name)+':</b><ul>'+p.includes.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul>':'';}
+    s.addEventListener('change',show);show();setTimeout(show,300);})();
   function esc(s){return String(s).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m];});}
   function inr(n){try{return '\u20B9'+Number(n).toLocaleString('en-IN');}catch(e){return '\u20B9'+n;}}
   function jump(id){var t=$(id);if(t&&t.scrollIntoView)t.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});}

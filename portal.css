@@ -100,3 +100,4 @@ body.pt{--bg:#f4faf8;--fg:#243030;--muted:#566264;--line:#dbe4e4;--teal:#3f7b82;
 .otpnote{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:-2px 0 10px}
 #ff h2{font-size:1.1rem}
 #lo,#ro,#fo{letter-spacing:.2em;font-weight:700}
+.chip .pkinc{display:block;font-size:.8rem;opacity:.8;margin-top:3px;white-space:normal}

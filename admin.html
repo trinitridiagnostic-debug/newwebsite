@@ -133,6 +133,7 @@
         <div class="f"><label for="pm">Crossed-out price (Rs, optional)</label><input id="pm" type="number" inputmode="numeric" min="0" placeholder="1500"></div>
         <div class="f"><label for="pt">Tag</label><input id="pt" value="Offer package" placeholder="Offer package"></div>
         <div class="f"><label for="pl">Price label</label><input id="pl" value="Offer price" placeholder="Offer price"></div>
+        <div class="f full"><label for="pinc">Tests included (one per line, optional)</label><textarea id="pinc" rows="4" placeholder="CBC + ESR&#10;Lipid Profile&#10;Liver Function Test"></textarea></div>
         <div class="f full"><label for="pno">Short note</label><input id="pno" value="Free home collection" placeholder="Free home collection"></div>
         <div class="f full"><label for="pi">Poster image (optional, JPG or PNG)</label><input id="pi" type="file" accept="image/*"><img id="pv" alt="Poster preview"></div>
         <div class="full"><button class="btn" id="padd" type="submit">Add package</button> <span class="msg" id="pmsg" role="status"></span></div>
@@ -320,13 +321,21 @@
       if(p.img){var im=el('img');im.alt='';im.src=pend[p.img]?('data:image/jpeg;base64,'+pend[p.img]):p.img;row.appendChild(im);}
       var m=el('div','m');m.appendChild(el('b','',p.name));
       m.appendChild(el('small','',inr(p.price)+(p.mrp?' (was '+inr(p.mrp)+')':'')+(p.img?'':' | no poster')));row.appendChild(m);
+      var ei=el('button','btn sm','Tests ('+((p.includes||[]).length)+')');ei.type='button';
+      var ed=el('div','it');ed.style.cssText='display:none;flex-direction:column;align-items:stretch;margin:-4px 0 6px';
+      var ta=document.createElement('textarea');ta.rows=6;ta.value=(p.includes||[]).join('\n');ta.setAttribute('aria-label','Tests included in '+p.name);
+      var sv=el('button','btn sm','Save list');sv.type='button';
+      ed.appendChild(el('small','','Tests included in this package, one per line. The lab desk, receipt and customer account show them.'));ed.appendChild(ta);ed.appendChild(sv);
+      ei.addEventListener('click',function(){ed.style.display=ed.style.display==='none'?'flex':'none';});
+      sv.addEventListener('click',function(){p.includes=ta.value.split(/\n/).map(function(x){return x.trim();}).filter(Boolean);if(!p.includes.length)delete p.includes;setDirty(true);renderPk();});
+      row.appendChild(ei);
       var d=el('button','btn del sm','Delete');d.type='button';
       d.addEventListener('click',function(){
         if(!confirm('Delete "'+p.name+'" from the website?'))return;
         [p.img,p.imgFull].forEach(function(f){if(!f)return;if(pend[f])delete pend[f];else removedImgs.push(f);});
         cat.packages.splice(i,1);setDirty(true);renderPk();
       });
-      row.appendChild(d);box.appendChild(row);
+      row.appendChild(d);box.appendChild(row);box.appendChild(ed);
     });
     if(!cat.packages.length)box.appendChild(el('p','help','No packages yet.'));
   }
@@ -562,12 +571,13 @@
     if(!(price>0)){say(m,'Enter the offer price.','err');return;}
     if(mrp&&mrp<=price){say(m,'The crossed-out price must be higher than the offer price (or leave it empty).','err');return;}
     var p={id:slug(name),name:name,tag:$('#pt').value.trim()||'Offer package',price:price,mrp:mrp,label:$('#pl').value.trim()||'Offer price',note:$('#pno').value.trim()||'Free home collection',img:'',imgFull:''};
+    var inc=$('#pinc').value.split(/\n/).map(function(x){return x.trim();}).filter(Boolean);if(inc.length)p.includes=inc;
     if(img.thumb){
       var base='posters/'+p.id+'-'+Date.now().toString(36);
       p.img=base+'.jpg';p.imgFull=base+'-full.jpg';pend[p.img]=img.thumb;pend[p.imgFull]=img.full;
     }
     cat.packages.push(p);
-    $('#pf').reset();$('#pt').value='Offer package';$('#pl').value='Offer price';$('#pno').value='Free home collection';
+    $('#pf').reset();$('#pinc').value='';$('#pt').value='Offer package';$('#pl').value='Offer price';$('#pno').value='Free home collection';
     img={thumb:null,full:null};$('#pv').style.display='none';
     say(m,'Added. Remember to publish.','ok');setDirty(true);renderPk();
   });

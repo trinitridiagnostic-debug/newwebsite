@@ -235,3 +235,4 @@ tr.clk{cursor:pointer}tr.clk:hover{background:#f3f9f9}.fu.late{color:#b3261e;fon
 .klgb{display:inline-flex;align-items:center;gap:5px;border:0;background:none;font:inherit;font-size:12px;color:#44504f;cursor:pointer;padding:2px 4px;border-radius:6px}.klgb:hover{background:#eef4f3}.klgb.off{opacity:.4;text-decoration:line-through}
 .khm td,.khm th{font-size:12px;padding:6px 8px}
 .khm{table-layout:fixed}.khm td:first-child,.khm th:first-child{width:110px}
+.pkinc{font-size:.82rem;color:var(--muted,#5b6b68);font-weight:400;margin:3px 0 0 2px;line-height:1.4}.pkinc b{font-weight:600}

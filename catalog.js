@@ -9,7 +9,19 @@ window.CATALOG = {
    "label": "Offer price",
    "note": "Free home collection",
    "img": "advance-package.jpg",
-   "imgFull": "advance-package-full.jpg"
+   "imgFull": "advance-package-full.jpg",
+   "includes": [
+    "Thyroid Function Test (3)",
+    "HbA1c (2)",
+    "CBC + ESR (29)",
+    "Urine Routine (10)",
+    "Lipid Profile (7)",
+    "Liver Function Test (11)",
+    "Renal (3)",
+    "Electrolytes (3)",
+    "Vitamin B12 (1)",
+    "Vitamin D3 (1)"
+   ]
   },
   {
    "id": "lipid-profile",
@@ -53,10 +65,22 @@ window.CATALOG = {
    "label": "Offer price",
    "note": "80 parameters. Free home collection",
    "img": "trinetri-care.jpg",
-   "imgFull": "trinetri-care-full.jpg"
+   "imgFull": "trinetri-care-full.jpg",
+   "includes": [
+    "CBC + ESR",
+    "Kidney Function Test",
+    "Fasting Blood Sugar",
+    "Lipid Profile",
+    "HbA1c",
+    "Calcium",
+    "TSH",
+    "Iron Studies",
+    "Liver Function Test",
+    "& many more (80 parameters in all)"
+   ]
   },
   {
-   "id": "advance-health-package",
+   "id": "advance-plus-health-package",
    "name": "Advance+ Health Package",
    "tag": "Offer package",
    "price": 1499,
@@ -64,7 +88,20 @@ window.CATALOG = {
    "label": "Offer price",
    "note": "Free home collection",
    "img": "advance-plus.jpg",
-   "imgFull": "advance-plus-full.jpg"
+   "imgFull": "advance-plus-full.jpg",
+   "includes": [
+    "Thyroid Function Test (3)",
+    "HbA1c (2)",
+    "CBC + ESR (29)",
+    "Urine Routine (10)",
+    "Lipid Profile (7)",
+    "Liver Function Test (11)",
+    "Renal (3)",
+    "Electrolytes (3)",
+    "Vitamin B12 (1)",
+    "Vitamin D3 (1)",
+    "Troponin I"
+   ]
   },
   {
    "id": "basic-health-package",
@@ -75,7 +112,15 @@ window.CATALOG = {
    "label": "Offer price",
    "note": "Free home collection",
    "img": "basic-health.jpg",
-   "imgFull": "basic-health-full.jpg"
+   "imgFull": "basic-health-full.jpg",
+   "includes": [
+    "CBC + ESR (29)",
+    "Lipid Profile (3)",
+    "Liver Function Test (3)",
+    "Urine Routine (10)",
+    "Electrolytes (3)",
+    "Thyroid Function Test (3)"
+   ]
   },
   {
    "id": "hba1c-test",
@@ -97,7 +142,20 @@ window.CATALOG = {
    "label": "Offer price",
    "note": "Free home collection",
    "img": "comprehensive.jpg",
-   "imgFull": "comprehensive-full.jpg"
+   "imgFull": "comprehensive-full.jpg",
+   "includes": [
+    "Hemogram (35)",
+    "Liver Function Test (11)",
+    "HbA1c (2)",
+    "Renal Function Test (3)",
+    "Urine Routine (10)",
+    "Thyroid Function Test (3)",
+    "Calcium (1)",
+    "Iron Studies (3)",
+    "Lipid Profile (7)",
+    "Electrolytes (3)",
+    "& many more"
+   ]
   },
   {
    "id": "cancer-screening-male",
@@ -108,7 +166,12 @@ window.CATALOG = {
    "label": "Special price",
    "note": "CA-19.9, CEA, PSA-total. Free home collection",
    "img": "cancer-male.jpg",
-   "imgFull": "cancer-male-full.jpg"
+   "imgFull": "cancer-male-full.jpg",
+   "includes": [
+    "CA-19.9 (pancreatic cancer marker)",
+    "CEA (carcino embryonic antigen, colorectal cancer marker)",
+    "PSA-total (prostate specific antigen)"
+   ]
   },
   {
    "id": "diabetic-health-package",
@@ -119,7 +182,20 @@ window.CATALOG = {
    "label": "Offer price",
    "note": "Free home collection",
    "img": "diabetic.jpg",
-   "imgFull": "diabetic-full.jpg"
+   "imgFull": "diabetic-full.jpg",
+   "includes": [
+    "Complete Blood Count",
+    "Erythrocyte Sedimentation Rate",
+    "Fasting Blood Sugar",
+    "Glycosylated Hemoglobin (HbA1c)",
+    "Lipid Profile",
+    "Liver Function Test",
+    "Kidney Function Test",
+    "Serum Electrolytes",
+    "Urine Microalbumin / Creatinine Ratio",
+    "Thyroid Stimulating Hormone",
+    "Urine Examination Routine"
+   ]
   }
  ],
  "hiddenTests": [

@@ -97,8 +97,11 @@
   (CATL.hiddenTests || []).forEach(function (h) { HID[h] = 1; });
   var TESTS = (window.RAW || []).filter(function (r) { return !HID[r[0] + ':' + r[1]]; }).map(function (r) { var e = ED[r[0] + ':' + r[1]]; return { key: r[0] + ':' + r[1], name: (e && e.n) || r[2], price: e && e.m > 0 ? e.m : r[3] }; })
     .concat((CATL.extraTests || []).map(function (t) { return { key: 'T:' + t.k, name: t.n, price: t.m }; }));
-  var PKGS = (CATL.packages || []).map(function (p) { return { key: 'K:' + p.id, name: p.name, price: p.price, pkg: true }; });
+  var PKGS = (CATL.packages || []).map(function (p) { return { key: 'K:' + p.id, name: p.name, price: p.price, pkg: true, inc: p.includes || [] }; });
   LAB.packages = PKGS; LAB.catalog = PKGS.concat(TESTS);
+  /* tests included in a booked package (by key, else by package name); null when it is a single test */
+  LAB.incOf = function (t) { for (var i = 0; i < PKGS.length; i++) { if ((t.key && PKGS[i].key === t.key) || PKGS[i].name === (t.name || t)) return PKGS[i].inc.length ? PKGS[i].inc : null; } return null; };
+  LAB.incNode = function (t) { var a = LAB.incOf(t); return a ? el('div', 'pkinc', [el('b', { text: 'Includes: ' }), a.join(' \u00b7 ')]) : null; };
   LAB.search = function (q) {
     var terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); if (!terms.length) return [];
     var out = [];
@@ -327,7 +330,7 @@
   var SITE = function () { return new URL('customer.html', location.href).href; };
   LAB.receipt = function (o, pin) {
     var box = $('#rcpt'); box.textContent = '';
-    var rows = o.tests.map(function (t) { return el('tr', null, [el('td', null, [window.TVIAL && TVIAL.node(t.name, 30), ' ' + t.name]), el('td', { class: 'r', text: inr(t.price) })]); });
+    var rows = o.tests.map(function (t) { return el('tr', null, [el('td', null, [window.TVIAL && TVIAL.node(t.name, 30), ' ' + t.name, LAB.incNode(t)]), el('td', { class: 'r', text: inr(t.price) })]); });
     add(box, [el('h1', { text: 'TRINETRI DIAGNOSTICS' }), el('div', { text: 'K C Rani Road, 3rd Cross Rd, Gadag, Karnataka 582101' }), el('div', { text: 'Phone / WhatsApp: +91 91873 15972' }), el('hr'),
       el('table', null, [el('tr', null, [el('td', { text: 'Order ID' }), el('td', { class: 'r', text: o.code })]), el('tr', null, [el('td', { text: 'Date' }), el('td', { class: 'r', text: fdt(o.created) })]),
         el('tr', null, [el('td', { text: 'Patient' }), el('td', { class: 'r', text: o.name + (o.age != null ? ', ' + LAB.ageTxt(o) + (o.sex ? ' ' + o.sex : '') : '') })]), el('tr', null, [el('td', { text: 'Mobile' }), el('td', { class: 'r', text: o.mobile })]),
@@ -394,7 +397,7 @@
       function setStatus(s) { api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/status', { status: s }).then(function () { toast('Updated'); LAB.refreshDash(); route(); }).catch(function (e) { toast(e.message); }); }
 
       /* billing */
-      var trs = o.tests.map(function (t) { return el('tr', null, [el('td', null, [window.TVIAL && TVIAL.node(t.name, 30), ' ' + t.name]), el('td', 'num', inr(t.price))]); });
+      var trs = o.tests.map(function (t) { return el('tr', null, [el('td', null, [window.TVIAL && TVIAL.node(t.name, 30), ' ' + t.name, LAB.incNode(t)]), el('td', 'num', inr(t.price))]); });
       var bc = el('section', 'card', [el('h2', { text: 'Billing' }), el('div', 'tbl-wrap', el('table', 'tbl', el('tbody', null, trs))),
         el('div', 'sum', [el('span', { text: 'Sub total' }), el('b', { text: inr(o.subtotal) }), el('span', 'gt', 'Total'), el('b', { class: 'gt', text: inr(o.amount) }), o.discount ? el('span', { text: 'Discount (already taken off the total)' }) : null, o.discount ? el('b', { text: '- ' + inr(o.discount) }) : null,
           el('span', { text: 'Paid' + (o.pay_mode ? ' (' + o.pay_mode + ')' : '') }), el('b', { text: inr(o.paid) }), el('span', { text: 'Balance due' }), el('b', { style: o.due > 0 ? 'color:#b3261e' : '', text: inr(o.due) })])]);

@@ -49,7 +49,7 @@
       tbody.textContent = '';
       items.forEach(function (it, i) {
         var pr = el('input', { type: 'number', min: 0, value: it.price, style: 'width:100px', 'aria-label': 'Price' }); pr.addEventListener('input', function () { it.price = Math.max(0, num(pr.value)); autoDisc(); sumDraw(); });
-        tbody.appendChild(el('tr', 'nw-row', [el('td', null, [window.TVIAL && TVIAL.node(it.name, 30), ' ' + it.name]), el('td', 'num', pr), el('td', 'num', el('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + it.name, text: '×', onclick: function () { items.splice(i, 1); autoDisc(); draw(); } }))]));
+        tbody.appendChild(el('tr', 'nw-row', [el('td', null, [window.TVIAL && TVIAL.node(it.name, 30), ' ' + it.name, L.incNode(it)]), el('td', 'num', pr), el('td', 'num', el('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + it.name, text: '×', onclick: function () { items.splice(i, 1); autoDisc(); draw(); } }))]));
       });
       if (!items.length) tbody.appendChild(el('tr', null, el('td', { colspan: 3, class: 'empty', text: 'No tests added yet.' })));
       memBtn.hidden = !pct || !items.length; memBtn.textContent = 'Apply ' + pct + '% member discount'; sumDraw();
@@ -113,6 +113,7 @@
           el('h2', { text: b.name }),
           el('p', null, [el('a', { href: 'tel:' + b.mobile, text: b.mobile }), '  \u00b7  received ' + fdt(b.created) + '  \u00b7  ' + (b.source === 'book' ? 'Booking page' : 'Home page form')]),
           el('p', null, [el('b', { text: 'Tests: ' }), b.tests || 'Not chosen, please advise']),
+          (function () { var n = null; String(b.tests || '').split(/\s*,\s*/).forEach(function (x) { var i = L.incNode({ name: x }); if (i) { n = n || el('div'); n.appendChild(el('div', null, [el('b', { text: x })])); n.appendChild(i); } }); return n; })(),
           el('p', null, [el('b', { text: 'Preferred: ' }), (b.date || '-') + (b.slot ? ', ' + b.slot : '')]),
           b.address ? el('p', null, [el('b', { text: 'Address: ' }), b.address]) : null,
           b.note ? el('p', null, [el('b', { text: 'Note: ' }), b.note]) : null, acts].filter(Boolean)));
