@@ -1,0 +1,17 @@
+{
+  "name": "Trinetri Lab Console",
+  "short_name": "Trinetri Lab",
+  "description": "Trinetri Diagnostics staff console: orders, leads, calls and reports.",
+  "id": "/lab.html",
+  "start_url": "/lab.html?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3e7b82",
+  "lang": "en-IN",
+  "icons": [
+    { "src": "/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
