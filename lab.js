@@ -289,7 +289,7 @@
       var cells = [
         el('td', null, [el('b', { text: o.code }), el('div', { class: 'upd', text: fdt(o.created) })]),
         el('td', null, [el('div', { text: o.name }), el('div', { class: 'upd', text: o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o) + (o.sex ? ' ' + o.sex : '') : '') })]),
-        el('td', 'hide-s', o.tests.map(function (t) { return t.name; }).join(', ').slice(0, 70)),
+        el('td', { class: 'hide-s', title: o.tests.map(function (t) { var i = LAB.incOf(t); return t.name + (i ? ' (' + i.join(', ') + ')' : ''); }).join('\n') }, o.tests.map(function (t) { return t.name; }).join(', ').slice(0, 70)),
         el('td', 'num', [el('div', { text: inr(o.amount) }), o.due > 0 ? el('div', { class: 'upd', style: 'color:#b3261e', text: 'Due ' + inr(o.due) }) : el('div', { class: 'upd', text: 'Paid' })]),
         el('td', null, [badge(o.status), ' ', resBadge(o)])];
       if (act) cells.push(el('td', { class: 'acts', style: 'white-space:nowrap', onclick: function (e) { e.stopPropagation(); } }, [
@@ -381,6 +381,10 @@
         el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o, true) : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
         el('p', { class: 'upd', text: 'Created ' + fdt(o.created) + (o.created_by ? ' by ' + o.created_by : '') + (o.notes ? ' · Note: ' + o.notes : '') }), tools]));
       if (o.kind === 'home' && LAB.homeCard) page.appendChild(LAB.homeCard(o));
+      /* package contents: every staff role that can open the order sees what each booked package includes */
+      var pk = o.tests.filter(function (t) { return LAB.incOf(t); });
+      if (pk.length) page.appendChild(el('section', 'card', [el('h2', { text: 'Tests included in the package' })].concat(pk.map(function (t) {
+        return el('div', null, [el('h3', { class: 'rd-h', text: t.name, style: 'margin:8px 0 4px' }), el('ul', 'pkul', LAB.incOf(t).map(function (x) { return el('li', { text: x }); }))]); }))));
 
       /* progress */
       var idx = STEPS.indexOf(o.status), trk = el('div', 'trk');
@@ -430,7 +434,7 @@
       function sum() { var t = 0; (o.tests || []).forEach(function (x, i) { if (!rm[i]) t += x.price; }); add.forEach(function (x) { t += x.price; }); return t; }
       function draw() {
         cur.textContent = '';
-        (o.tests || []).forEach(function (t, i) { if (rm[i]) return; cur.appendChild(el('div', 'row', [el('span', { text: t.name }), el('b', { text: inr(t.price) }), el('button', { type: 'button', class: 'btn sm ghost', text: 'Remove', onclick: function () { rm[i] = 1; draw(); } })])); });
+        (o.tests || []).forEach(function (t, i) { if (rm[i]) return; cur.appendChild(el('div', 'row', [el('span', null, [t.name, LAB.incNode(t)]), el('b', { text: inr(t.price) }), el('button', { type: 'button', class: 'btn sm ghost', text: 'Remove', onclick: function () { rm[i] = 1; draw(); } })])); });
         add.forEach(function (t, i) { cur.appendChild(el('div', 'row', [el('span', { text: t.name + '  (new)' }), el('b', { text: inr(t.price) }), el('button', { type: 'button', class: 'btn sm ghost', text: 'Remove', onclick: function () { add.splice(i, 1); draw(); } })])); });
         var sub = sum(), disc = Math.min(o.discount || 0, sub); tot.textContent = 'Total after changes: ' + inr(sub - disc) + (disc ? ' (discount ' + inr(disc) + ' kept)' : '') + '. Already paid: ' + inr(o.paid || 0) + '.';
       }
