@@ -53,6 +53,18 @@ function refDocRoutes($path, $m, $s) {
     need($s, 'office'); $b = body(); $ty = ($b['share_type'] ?? '') === 'fixed' ? 'fixed' : 'pct'; $v = refDocRate(field($b, 'share_pct'), $ty);
     q("DELETE FROM crm_settings WHERE k IN ('ref_share_default','ref_share_default_type')"); q("INSERT INTO crm_settings (k, v) VALUES ('ref_share_default', ?)", [(string)$v]); q("INSERT INTO crm_settings (k, v) VALUES ('ref_share_default_type', ?)", [$ty]); out(['ok' => true]);
   }
+  /* super admin: mark a doctor's existing orders as TDC or Doctor family (family bills earn 50% of the usual share) */
+  if ($path === '/staff/refdoctors/orders' && $m === 'GET') {
+    need($s, 'family_edit'); $k = refDocKey((string)($_GET['name'] ?? '')); if ($k === '') throw bad('Choose a doctor.');
+    $rows = all('SELECT code, name, mobile, amount, created, ref_type FROM orders WHERE LOWER(TRIM(ref_doctor))=? ORDER BY created DESC LIMIT 1000', [$k]);
+    out(['orders' => array_map(function ($o) { return ['code' => $o['code'], 'name' => $o['name'], 'amount' => (int)$o['amount'], 'created' => (int)$o['created'], 'type' => ($o['ref_type'] ?? '') === 'family' ? 'family' : 'tdc']; }, $rows)]);
+  }
+  if ($path === '/staff/refdoctors/orders-type' && $m === 'POST') {
+    need($s, 'family_edit'); $b = body(100000); $k = refDocKey((string)field($b, 'name')); $ty = field($b, 'type') === 'family' ? 'family' : 'tdc'; $codes = is_array($b['codes'] ?? null) ? array_slice($b['codes'], 0, 1000) : [];
+    if ($k === '' || !$codes) throw bad('Choose the orders to change.'); $n = 0;
+    foreach ($codes as $c) { $o = one('SELECT id FROM orders WHERE code=? AND LOWER(TRIM(ref_doctor))=?', [clean($c, 30), $k]); if ($o) { q('UPDATE orders SET ref_type=? WHERE id=?', [$ty, $o['id']]); $n++; } }
+    out(['ok' => true, 'changed' => $n]);
+  }
   if ($m === 'POST' && preg_match('#^/staff/refdoctors/([^/]+?)(?:/(delete))?$#', $path, $r)) {
     $d = one('SELECT * FROM ref_doctors WHERE id=?', [rawurldecode($r[1])]); if (!$d) throw new HttpErr(404, 'Doctor not found.');
     if (($r[2] ?? '') === 'delete') { need($s, 'office'); q('DELETE FROM ref_doctors WHERE id=?', [$d['id']]); out(['ok' => true]); }

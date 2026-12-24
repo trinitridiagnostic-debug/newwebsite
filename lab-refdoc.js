@@ -116,7 +116,28 @@
     function detail(d) {
       var node = el('div', null, [el('div', 'phtiles', [tile(d.all.orders, 'Orders, all time'), tile(rs(d.all.billed), 'Billed, all time'), tile(rs(d.all.share), 'Share, all time', 'warn'), tile(rate(d.pct, d.type), 'Share rate')]), el('p', { class: 'note', text: 'Last 12 months: doctor share' }), el('div', 'rd-chartbox', [chart(d.month_series, 'share', fmtv('share'))]),
         el('p', { class: 'note', text: 'First referral ' + dmy(d.first) + ' - last referral ' + dmy(d.last) + ' - this month ' + d.month.orders + ' orders (' + rs(d.month.share) + ')' })]);
-      modal(d.name, node, [{ text: 'Close', cls: 'ghost' }]);
+      var acts = [{ text: 'Close', cls: 'ghost' }];
+      if (L.can('family_edit')) acts.unshift({ text: 'Mark orders as Doctor family', cls: 'ghost', keep: false, fn: function () { setTimeout(function () { famOrders(d); }, 50); } });
+      modal(d.name, node, acts);
+    }
+    function famOrders(d) {
+      var list = el('div', 'tbl-wrap'), ms = el('span', 'msg'), sel = {}, rowsO = [], flt = el('select', null, [['all', 'All orders'], ['tdc', 'TDC only'], ['family', 'Doctor family only']].map(function (x) { return el('option', { value: x[0], text: x[1] }); })), srch = el('input', { placeholder: 'Search patient or order no.' });
+      function draw() {
+        var q = srch.value.trim().toLowerCase(), v = rowsO.filter(function (o) { return (flt.value === 'all' || o.type === flt.value) && (!q || (o.name + ' ' + o.code).toLowerCase().indexOf(q) >= 0); });
+        var all = el('input', { type: 'checkbox', 'aria-label': 'Select all shown' }); all.addEventListener('change', function () { v.forEach(function (o) { sel[o.code] = all.checked; }); draw(); });
+        list.textContent = ''; list.appendChild(el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', null, [all]), el('th', { text: 'Date' }), el('th', { text: 'Order' }), el('th', { text: 'Patient' }), el('th', { class: 'num', text: 'Billed' }), el('th', { text: 'Type' })])),
+          el('tbody', null, v.map(function (o) { var cb = el('input', { type: 'checkbox', checked: !!sel[o.code], 'aria-label': 'Select ' + o.code }); cb.addEventListener('change', function () { sel[o.code] = cb.checked; });
+            return el('tr', null, [el('td', null, [cb]), el('td', { text: dmy(o.created) }), el('td', { text: o.code }), el('td', { text: o.name }), el('td', { class: 'num', text: rs(o.amount) }), el('td', null, [el('span', { class: 'badge2 b-' + (o.type === 'family' ? 'pending' : 'completed'), text: o.type === 'family' ? 'Doctor family' : 'TDC' })])]); }))]));
+        if (!v.length) list.appendChild(el('p', { class: 'empty', text: 'No orders match.' }));
+      }
+      function setType(t) {
+        var codes = Object.keys(sel).filter(function (k) { return sel[k]; }); if (!codes.length) return L.say(ms, 'Tick the orders first.', 'err'); L.say(ms, 'Saving...', 'info');
+        api('POST', '/staff/refdoctors/orders-type', { name: d.name, codes: codes, type: t }).then(function (r) { rowsO.forEach(function (o) { if (sel[o.code]) o.type = t; }); sel = {}; draw(); L.say(ms, r.changed + ' order' + (r.changed === 1 ? '' : 's') + ' changed to ' + (t === 'family' ? 'Doctor family' : 'TDC') + '. The doctor share figures are updated.', 'ok'); load(); }).catch(function (e) { L.say(ms, e.message, 'err'); });
+      }
+      flt.addEventListener('change', draw); srch.addEventListener('input', draw);
+      modal('Orders of ' + d.name, el('div', null, [el('p', { class: 'note', text: 'Tick the orders that were for the doctor\'s family. They will earn 50% of the usual share. Orders default to TDC.' }), el('div', 'row', [flt, srch]), list,
+        el('div', 'row', [el('button', { type: 'button', class: 'btn sm', text: 'Mark ticked as Doctor family', onclick: function () { setType('family'); } }), el('button', { type: 'button', class: 'btn sm ghost', text: 'Mark ticked as TDC', onclick: function () { setType('tdc'); } }), ms])]), [{ text: 'Close', cls: 'ghost' }]);
+      api('GET', '/staff/refdoctors/orders?name=' + encodeURIComponent(d.name)).then(function (r) { rowsO = r.orders; draw(); }).catch(function (e) { list.textContent = e.message; });
     }
     function load() {
       var r = rng(cur); body.textContent = ''; body.appendChild(el('div', { class: 'empty', text: 'Loading...' }));

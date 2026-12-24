@@ -3,7 +3,7 @@
    Staff log in with username + password and get a token. What each person may do depends on their role. */
 
 const ROLE_CAN = [
-  'admin'      => ['new_order', 'discount', 'collect', 'catalog', 'delete_orders', 'edit_tests', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'call_play', 'b2b'],
+  'admin'      => ['new_order', 'discount', 'collect', 'catalog', 'delete_orders', 'edit_tests', 'family_edit', 'view', 'billing', 'status', 'results', 'approve', 'inbox', 'members', 'templates', 'staff', 'stock', 'assign', 'office', 'dispatch', 'attendance', 'crm', 'crm_add', 'crm_import', 'crm_edit', 'crm_assign', 'crm_all', 'crm_delete', 'crm_staff', 'crm_settings', 'call_play', 'b2b'],
   'reception'  => ['new_order', 'discount', 'collect', 'view', 'billing', 'status', 'members', 'assign', 'edit_tests'],
   'technician' => ['discount', 'collect', 'view', 'status', 'results', 'stock', 'assign', 'dispatch', 'edit_tests'],
   'telecaller' => ['crm', 'crm_add', 'new_order'],   /* may also create orders (no payments, no discounts) */

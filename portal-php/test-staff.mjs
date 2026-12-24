@@ -407,6 +407,13 @@ try {
   { await call('POST', '/staff/refdoctors', { token: A, body: { name: 'Dr. Family Test', mobile: '9845011111', share_pct: 20 } });
     for (const [mb, ty] of [['9811100001', 'tdc'], ['9811100002', 'family']]) await call('POST', '/staff/orders', { token: REC, body: { name: 'Fam ' + ty, mobile: mb, tests: [{ id: 'L001', name: 'CBC', price: 500 }], ref_doctor: 'Dr. Family Test', ref_type: ty, kind: 'walk-in' } });
     const fd = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Family Test'); ok(fd && fd.all.orders === 2 && fd.all.billed === 1000 && fd.all.share === 150, 'a Doctor family order earns 50% of the usual share (100 + 50)'); }
+  { const nm = encodeURIComponent('Dr. Family Test'); ok((await call('GET', '/staff/refdoctors/orders?name=' + nm, { token: REC })).s === 403, 'only super admin can see the family-marking list');
+    let q = await call('GET', '/staff/refdoctors/orders?name=' + nm, { token: A }); ok(q.s === 200 && q.j.orders.length === 2 && q.j.orders.filter((o) => o.type === 'family').length === 1, 'doctor orders listed with their type');
+    const tdcCode = q.j.orders.find((o) => o.type === 'tdc').code;
+    ok((await call('POST', '/staff/refdoctors/orders-type', { token: REC, body: { name: 'Dr. Family Test', codes: [tdcCode], type: 'family' } })).s === 403, 'reception cannot change the type in bulk');
+    ok((await call('POST', '/staff/refdoctors/orders-type', { token: A, body: { name: 'Dr. Brand New Typed', codes: [tdcCode], type: 'family' } })).j.changed === 0, 'orders of another doctor are not changed');
+    ok((await call('POST', '/staff/refdoctors/orders-type', { token: A, body: { name: 'Dr. Family Test', codes: [tdcCode], type: 'family' } })).j.changed === 1, 'super admin marks an existing order as Doctor family');
+    const f2 = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Family Test'); ok(f2.all.share === 100, 'both family orders now earn half (50 + 50)'); }
   r = await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 75, share_type: 'fixed' } }); ok(r.j.ok, 'admin sets a fixed share per order');
   ad2 = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Test Referrer' || d.name === 'Dr. Test Referrer Renamed'); ok(ad2 && ad2.type === 'fixed' && ad2.all.share === 75 && ad2.all.billed === 1000, 'fixed share is Rs 75 per order, whatever the bill');
   ok((await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 200, share_type: 'pct' } })).s === 400, 'percent above 100 refused');
