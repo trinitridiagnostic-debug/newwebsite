@@ -103,9 +103,9 @@ function refDocAnalytics($s) {
     $c = (int)$o['created']; $amt = (int)$o['amount']; $inR = $c >= $from && $c < $to; $key = refDocKey($o['ref_doctor']);
     if ($inR) { $rangeAll['orders']++; $rangeAll['billed'] += $amt; }
     if ($key === '' || $key === 'self') { if ($inR) { $selfN++; $selfB += $amt; } continue; }
-    $d = $docs[$key] ?? null; $pct = $d ? ($d['share_pct'] === null ? $def : (float)$d['share_pct']) : $def; $ty = $d ? ($d['share_pct'] === null ? $defT : ($d['share_type'] === 'fixed' ? 'fixed' : 'pct')) : $defT; $sh = refDocShare($amt, $pct, $ty); if (($o['ref_type'] ?? '') === 'family') $sh *= 0.5;   /* doctor-family bookings earn half the usual share */
-    if (!isset($per[$key])) $per[$key] = ['id' => $d ? $d['id'] : '', 'name' => $d ? $d['name'] : trim($o['ref_doctor']), 'pct' => $pct, 'type' => $ty, 'listed' => (bool)$d, 'range' => $mk(), 'today' => $mk(), 'week' => $mk(), 'month' => $mk(), 'all' => $mk(), 'last' => 0, 'first' => $c, 'months' => []];
-    $p =& $per[$key]; $di = $dayI($c); $w = $wk($di); $mm = $mon($c);
+    $d = $docs[$key] ?? null; $pct = $d ? ($d['share_pct'] === null ? $def : (float)$d['share_pct']) : $def; $ty = $d ? ($d['share_pct'] === null ? $defT : ($d['share_type'] === 'fixed' ? 'fixed' : 'pct')) : $defT; $sh = refDocShare($amt, $pct, $ty); $fam = ($o['ref_type'] ?? '') === 'family'; if ($fam) $sh = -0.5 * $amt;   /* doctor family: half of the billed amount is adjusted against the doctor's share, so the doctor pays nothing */
+    if (!isset($per[$key])) $per[$key] = ['id' => $d ? $d['id'] : '', 'name' => $d ? $d['name'] : trim($o['ref_doctor']), 'pct' => $pct, 'type' => $ty, 'listed' => (bool)$d, 'range' => $mk(), 'today' => $mk(), 'week' => $mk(), 'month' => $mk(), 'all' => $mk(), 'last' => 0, 'first' => $c, 'months' => [], 'fam' => ['orders' => 0, 'billed' => 0, 'adj' => 0.0]];
+    $p =& $per[$key]; if ($fam) { $p['fam']['orders']++; $p['fam']['billed'] += $amt; $p['fam']['adj'] += 0.5 * $amt; } $di = $dayI($c); $w = $wk($di); $mm = $mon($c);
     $add($p['all'], $amt, $sh); $add($all, $amt, $sh); $p['last'] = max($p['last'], $c); $p['first'] = min($p['first'], $c);
     if ($inR) { $add($p['range'], $amt, $sh); $add($tot, $amt, $sh); }
     if ($di === $today) { $add($p['today'], $amt, $sh); $add($pTot['today'], $amt, $sh); } if ($di === $today - 1) $add($pTot['yday'], $amt, $sh);
