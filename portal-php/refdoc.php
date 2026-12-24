@@ -57,7 +57,10 @@ function refDocRoutes($path, $m, $s) {
   if ($path === '/staff/refdoctors/orders' && $m === 'GET') {
     need($s, 'family_edit'); $k = refDocKey((string)($_GET['name'] ?? '')); if ($k === '') throw bad('Choose a doctor.');
     $rows = all('SELECT code, name, mobile, amount, created, ref_type FROM orders WHERE LOWER(TRIM(ref_doctor))=? ORDER BY created DESC LIMIT 1000', [$k]);
-    out(['orders' => array_map(function ($o) { return ['code' => $o['code'], 'name' => $o['name'], 'amount' => (int)$o['amount'], 'created' => (int)$o['created'], 'type' => ($o['ref_type'] ?? '') === 'family' ? 'family' : 'tdc']; }, $rows)]);
+    $dd = null; foreach (all('SELECT * FROM ref_doctors') as $x) if (refDocKey($x['name']) === $k) $dd = $x;
+    $pct = $dd ? ($dd['share_pct'] === null ? refDocDefault() : (float)$dd['share_pct']) : refDocDefault(); $ty = $dd ? ($dd['share_pct'] === null ? refDocDefaultType() : ($dd['share_type'] === 'fixed' ? 'fixed' : 'pct')) : refDocDefaultType();
+    out(['orders' => array_map(function ($o) use ($pct, $ty) { $fam = ($o['ref_type'] ?? '') === 'family'; $a = (int)$o['amount'];
+      return ['code' => $o['code'], 'name' => $o['name'], 'amount' => $a, 'created' => (int)$o['created'], 'type' => $fam ? 'family' : 'tdc', 'share' => $fam ? 0 : round(refDocShare($a, $pct, $ty), 2), 'adj' => $fam ? round($a / 2, 2) : 0, 'pays' => $fam ? round($a / 2, 2) : 0]; }, $rows)]);
   }
   if ($path === '/staff/refdoctors/orders-type' && $m === 'POST') {
     need($s, 'family_edit'); $b = body(100000); $k = refDocKey((string)field($b, 'name')); $ty = field($b, 'type') === 'family' ? 'family' : 'tdc'; $codes = is_array($b['codes'] ?? null) ? array_slice($b['codes'], 0, 1000) : [];

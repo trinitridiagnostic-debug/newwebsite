@@ -409,6 +409,7 @@ try {
     const fd = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Family Test'); ok(fd && fd.all.orders === 2 && fd.all.billed === 1000 && fd.all.share === -150 && fd.fam.adj === 250, 'a TDC bill earns 20% (+100); a Doctor family bill takes 50% of the billed amount off the share (-250)'); }
   { const nm = encodeURIComponent('Dr. Family Test'); ok((await call('GET', '/staff/refdoctors/orders?name=' + nm, { token: REC })).s === 403, 'only super admin can see the family-marking list');
     let q = await call('GET', '/staff/refdoctors/orders?name=' + nm, { token: A }); ok(q.s === 200 && q.j.orders.length === 2 && q.j.orders.filter((o) => o.type === 'family').length === 1, 'doctor orders listed with their type');
+    ok(q.j.orders.find((o) => o.type === 'family').adj === 250 && q.j.orders.find((o) => o.type === 'family').pays === 250 && q.j.orders.find((o) => o.type === 'tdc').share === 100, 'order list shows share earned, 50% taken off the share and 50% the doctor pays');
     const tdcCode = q.j.orders.find((o) => o.type === 'tdc').code;
     ok((await call('POST', '/staff/refdoctors/orders-type', { token: REC, body: { name: 'Dr. Family Test', codes: [tdcCode], type: 'family' } })).s === 403, 'reception cannot change the type in bulk');
     ok((await call('POST', '/staff/refdoctors/orders-type', { token: A, body: { name: 'Dr. Brand New Typed', codes: [tdcCode], type: 'family' } })).j.changed === 0, 'orders of another doctor are not changed');
