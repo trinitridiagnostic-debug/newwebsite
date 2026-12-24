@@ -74,10 +74,59 @@
     function periodCard(title, a, b, lab) { return el('div', 'rd-card', [el('div', { class: 'rd-ct', text: title }), el('div', { class: 'rd-big', text: rs(a.share) }), el('div', { class: 'note', text: 'Doctor share ' }), el('div', 'rd-sub', [delta(a.share, b.share), el('span', { class: 'note', text: ' vs ' + lab })]),
       el('div', { class: 'note', text: a.orders + ' referred order' + (a.orders === 1 ? '' : 's') + ' - ' + rs(a.billed) + ' billed' })]); }
     function fmtv(k) { return function (v, axis) { return k === 'orders' ? String(Math.round(v)) : (axis && v >= 1000 ? Math.round(v / 100) / 10 + 'k' : (axis ? String(Math.round(v)) : rs(v))); }; }
+
+    /* ---------- dashboard blocks ---------- */
+    var NS = 'http://www.w3.org/2000/svg', C = { tdc: '#257de0', family: '#f47230', self: '#9aa9a9', teal: '#1f8a8a', orange: '#f47230', violet: '#6a4ce2', blue: '#257de0', green: '#008a17' };
+    function pct(a, b) { return b > 0 ? Math.round(a * 100 / b) : 0; }
+    function kpi(cls, label, value, sub, bar) {
+      return el('div', 'rdk ' + cls, [el('div', { class: 'rdk-l', text: label }), el('div', { class: 'rdk-v', text: value }), el('div', { class: 'rdk-s', text: sub || '' }), bar != null ? el('div', 'rdk-bar', [el('i', { style: 'width:' + Math.max(0, Math.min(100, bar)) + '%' })]) : null]);
+    }
+    function hero(R, rt) {
+      var T = R.referred, earned = D.payable.earned, paidPct = earned > 0 ? pct(D.payable.paid, earned) : 0, fam = D.mix.family;
+      return el('div', 'rdk-row', [
+        kpi('k-rev', 'Referred revenue', rs(T.billed), pct(T.billed, rt) + '% of all revenue in this period', pct(T.billed, rt)),
+        kpi('k-ord', 'Referred orders', String(T.orders), (T.orders ? rs(T.billed / T.orders) + ' average bill' : 'No referrals yet') + ' · ' + R.doctors + ' doctor' + (R.doctors === 1 ? '' : 's')),
+        kpi('k-share', 'Doctor share (this period)', pay(T.share), fam.orders ? fam.orders + ' family order' + (fam.orders === 1 ? '' : 's') + ' adjusted: -' + rs(fam.billed / 2) : 'TDC orders only'),
+        kpi('k-due', 'Payable to doctors now', pay(D.payable.due), rs(D.payable.paid) + ' paid so far of ' + rs(earned) + ' earned', paidPct)]);
+    }
+    function card(title, sub, node) { return el('div', 'rdc', [el('div', { class: 'rdc-t', text: title }), sub ? el('div', { class: 'note', text: sub }) : null, node]); }
+    function empty(t) { return el('div', { class: 'note', style: 'padding:14px 0', text: t }); }
+    function hbars(items, fmt, color, sub) {
+      var mx = Math.max.apply(null, items.map(function (x) { return Math.abs(x.v); }).concat([1]));
+      if (!items.length) return empty('Nothing to show for this period.');
+      return el('div', 'hb', items.map(function (x, i) { return el('div', { class: 'hb-r', title: x.label + ': ' + fmt(x.v) + (x.sub ? ' (' + x.sub + ')' : '') }, [el('span', { class: 'hb-n', text: (i + 1) + '. ' + x.label }), el('span', 'hb-t', [el('i', { style: 'width:' + Math.max(2, Math.abs(x.v) * 100 / mx) + '%;background:' + color })]), el('span', { class: 'hb-v', text: fmt(x.v) }), x.sub ? el('span', { class: 'hb-s', text: x.sub }) : null]); }));
+    }
+    function donut(parts, centerTop, centerSub) {
+      var tot = parts.reduce(function (a, p) { return a + p.v; }, 0), R = 52, Cc = 2 * Math.PI * R, off = 0, s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 140 140'); s.setAttribute('class', 'dn-svg'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Order mix');
+      function mk(t, a, txt) { var e = document.createElementNS(NS, t); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); if (txt != null) e.textContent = txt; s.appendChild(e); return e; }
+      mk('circle', { cx: 70, cy: 70, r: R, fill: 'none', stroke: '#edf2f2', 'stroke-width': 18 });
+      if (tot > 0) parts.forEach(function (p) { if (p.v <= 0) return; var len = Cc * p.v / tot, c = mk('circle', { cx: 70, cy: 70, r: R, fill: 'none', stroke: p.c, 'stroke-width': 18, 'stroke-dasharray': Math.max(len - 2, 0.5) + ' ' + Cc, 'stroke-dashoffset': -off, transform: 'rotate(-90 70 70)' }); var t = document.createElementNS(NS, 'title'); t.textContent = p.label + ': ' + rs(p.v) + ' (' + pct(p.v, tot) + '%) - ' + p.n + ' orders'; c.appendChild(t); off += len; });
+      mk('text', { x: 70, y: 68, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, fill: '#1c2f2f' }, centerTop); mk('text', { x: 70, y: 84, 'text-anchor': 'middle', 'font-size': 8.5, fill: '#6b7c7c' }, centerSub);
+      return el('div', 'dn', [s, el('div', 'dn-l', parts.map(function (p) { return el('div', 'dn-i', [el('i', { style: 'background:' + p.c }), el('span', null, [el('b', { text: p.label }), el('small', { text: p.n + ' orders · ' + rs(p.v) + ' · ' + pct(p.v, tot) + '%' })])]); }))]);
+    }
+    function spark(ms, key) {
+      var W = 90, H = 26, mx = Math.max.apply(null, ms.map(function (x) { return x[key]; }).concat([1])), s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 ' + W + ' ' + H); s.setAttribute('class', 'spk'); s.setAttribute('aria-hidden', 'true');
+      var pts = ms.map(function (x, i) { return (i * (W - 4) / Math.max(ms.length - 1, 1) + 2).toFixed(1) + ',' + (H - 3 - (H - 6) * Math.max(x[key], 0) / mx).toFixed(1); }), p = document.createElementNS(NS, 'polyline'); p.setAttribute('points', pts.join(' ')); p.setAttribute('fill', 'none'); p.setAttribute('stroke', C.teal); p.setAttribute('stroke-width', 1.8); p.setAttribute('stroke-linejoin', 'round'); s.appendChild(p); return s;
+    }
+    function visuals(R) {
+      var M = D.mix, docs = D.doctors.filter(function (d) { return d.range.billed > 0; }).sort(function (a, b) { return b.range.billed - a.range.billed; }).slice(0, 8), due = D.doctors.filter(function (d) { return d.payable >= 1; }).sort(function (a, b) { return b.payable - a.payable; }).slice(0, 8), totB = M.tdc.billed + M.family.billed + M.self.billed;
+      var grid = el('div', 'rdg', [
+        card('Order mix', 'Revenue by how the order came', donut([{ label: 'TDC referrals', v: M.tdc.billed, n: M.tdc.orders, c: C.tdc }, { label: 'Doctor family', v: M.family.billed, n: M.family.orders, c: C.family }, { label: 'Self / walk-in', v: M.self.billed, n: M.self.orders, c: C.self }], rs(totB), 'billed')),
+        card('Top doctors by revenue', 'Referred revenue in this period', hbars(docs.map(function (d) { return { label: d.name, v: d.range.billed, sub: d.range.orders + ' orders' }; }), rs, C.teal)),
+        card('Payable now: who to pay', 'Share earned, less family adjustment and payments made', hbars(due.map(function (d) { return { label: d.name, v: d.payable, sub: rs(d.paid) + ' paid' }; }), rs, C.orange)),
+        card('Most referred tests', 'Tests ordered through doctors', hbars(D.top_tests.map(function (t) { return { label: t.name, v: t.n, sub: rs(t.rev) }; }), function (v) { return v + 'x'; }, C.violet)),
+        card('By speciality', 'Referred revenue', hbars(D.by_spec.map(function (t) { return { label: t.name, v: t.billed, sub: t.orders + ' orders' }; }), rs, C.blue)),
+        card('By town / city', 'Referred revenue', hbars(D.by_city.map(function (t) { return { label: t.name, v: t.billed, sub: t.orders + ' orders' }; }), rs, C.green))]);
+      var out = el('div', null, [grid]);
+      if (D.dormant.length) out.appendChild(card('Win-back list', 'Doctors who referred before but not in the last 30 days, biggest first. A visit or call could bring them back.', el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Doctor', 'Orders so far', 'Billed so far', 'Last referral', 'Payable now'].map(function (h) { return el('th', { text: h }); }))),
+        el('tbody', null, D.dormant.map(function (x) { return el('tr', null, [el('td', { text: x.name }), el('td', { text: String(x.orders) }), el('td', { text: rs(x.billed) }), el('td', { text: dmy(x.last) }), el('td', { text: pay(x.payable) })]); }))]))));
+      return out;
+    }
     function drawBody() {
       body.textContent = ''; var R = D.range, P = D.periods, share = R.referred.share, rt = R.all_billed;
-      body.appendChild(el('div', 'phtiles', [tile(D.active + ' / ' + D.listed, 'Active / listed doctors'), tile(R.doctors, 'Doctors who referred'), tile(R.referred.orders, 'Referred orders'), tile(rs(R.referred.billed), 'Referred revenue'), tile(rs(share), 'Doctor share (this period)'), tile(pay(D.payable.due), 'Payable to doctors now', 'warn'), tile(rs(D.payable.paid), 'Paid to doctors so far'),
-        tile(rt ? Math.round(R.referred.billed * 100 / rt) + '%' : '-', 'Of total revenue'), tile(R.referred.orders ? rs(R.referred.billed / R.referred.orders) : '-', 'Avg referred bill')]));
+      body.appendChild(hero(R, rt));
+      body.appendChild(el('h3', { class: 'rd-h', text: 'Who, what and where' }));
+      body.appendChild(visuals(R));
       body.appendChild(el('h3', { class: 'rd-h', text: 'Share at a glance' }));
       body.appendChild(el('div', 'rd-cards', [periodCard('Today', P.today, P.yday, 'yesterday'), periodCard('This week', P.week, P.lweek, 'last week'), periodCard('This month', P.month, P.lmonth, 'last month')]));
       /* trend chart */
@@ -88,8 +137,8 @@
       body.appendChild(el('h3', { class: 'rd-h', text: 'Trend' })); body.appendChild(pb); body.appendChild(mb);
       cw.appendChild(chart(ser, met, fmtv(met))); body.appendChild(cw); body.appendChild(el('p', { class: 'note', text: 'Total in this chart: ' + fmtv(met)(sum) + (per === 'week' ? '. Weeks start on Monday.' : '') }));
       /* per period table */
-      body.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [per === 'day' ? 'Day' : (per === 'week' ? 'Week starting' : 'Month'), 'Orders', 'Billed', 'Doctor share'].map(function (h) { return el('th', { text: h }); }))),
-        el('tbody', null, ser.slice().reverse().map(function (x) { return el('tr', null, [el('td', { text: x.label }), el('td', { text: String(x.orders) }), el('td', { text: rs(x.billed) }), el('td', { text: rs(x.share) })]); }))])));
+      var pdet = el('details', 'rd-det', [el('summary', { text: 'Show the table behind this chart' })]); pdet.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [per === 'day' ? 'Day' : (per === 'week' ? 'Week starting' : 'Month'), 'Orders', 'Billed', 'Doctor share'].map(function (h) { return el('th', { text: h }); }))),
+        el('tbody', null, ser.slice().reverse().map(function (x) { return el('tr', null, [el('td', { text: x.label }), el('td', { text: String(x.orders) }), el('td', { text: rs(x.billed) }), el('td', { text: rs(x.share) })]); }))]))); body.appendChild(pdet);
       /* insights */
       body.appendChild(el('h3', { class: 'rd-h', text: 'Insights' }));
       var ins = el('div', 'rd-ins'); D.insights.forEach(function (i) { ins.appendChild(el('div', 'rd-in ' + i.kind, [i.text])); }); if (!D.insights.length) ins.appendChild(el('div', { class: 'empty', text: 'Insights appear once referrals come in.' })); body.appendChild(ins);
@@ -106,12 +155,12 @@
       var s = q.toLowerCase(), v = { name: function (d) { return d.name.toLowerCase(); }, orders: function (d) { return d.range.orders; }, billed: function (d) { return d.range.billed; }, share: function (d) { return d.range.share; }, today: function (d) { return d.today.share; }, week: function (d) { return d.week.share; }, month: function (d) { return d.month.share; }, paid: function (d) { return d.paid; }, payable: function (d) { return d.payable; }, last: function (d) { return d.last; } };
       var rows = D.doctors.filter(function (d) { return (!s || d.name.toLowerCase().indexOf(s) >= 0) && (d.range.orders > 0 || Math.abs(d.payable) >= 1 || s); }).sort(function (a, b) { var x = v[sortK](a), y = v[sortK](b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; }); tb.textContent = '';
       if (!rows.length) { tb.appendChild(el('div', { class: 'empty', text: 'No referrals in this period.' })); return; }
-      var H = [['name', 'Doctor'], ['orders', 'Orders'], ['billed', 'Billed'], ['pct', 'Share rate'], ['share', 'Share'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['paid', 'Paid so far'], ['payable', 'Payable now'], ['last', 'Last referral']];
-      var th = H.map(function (h) { return el('th', { class: h[0] !== 'pct' ? 'rd-sort' : '', text: h[1] + (sortK === h[0] ? (sortDir < 0 ? ' ▼' : ' ▲') : ''), onclick: function () { if (h[0] === 'pct') return; if (sortK === h[0]) sortDir = -sortDir; else { sortK = h[0]; sortDir = h[0] === 'name' ? 1 : -1; } drawTable(tb); } }); });
+      var H = [['name', 'Doctor'], ['orders', 'Orders'], ['billed', 'Billed'], ['pct', 'Share rate'], ['share', 'Share'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['paid', 'Paid so far'], ['payable', 'Payable now'], ['trend', '12-month trend'], ['last', 'Last referral']];
+      var th = H.map(function (h) { return el('th', { class: (h[0] !== 'pct' && h[0] !== 'trend') ? 'rd-sort' : '', text: h[1] + (sortK === h[0] ? (sortDir < 0 ? ' ▼' : ' ▲') : ''), onclick: function () { if (h[0] === 'pct' || h[0] === 'trend') return; if (sortK === h[0]) sortDir = -sortDir; else { sortK = h[0]; sortDir = h[0] === 'name' ? 1 : -1; } drawTable(tb); } }); });
       var tot = { o: 0, b: 0, s: 0 };
       var trs = rows.map(function (d, i) { tot.o += d.range.orders; tot.b += d.range.billed; tot.s += d.range.share;
-        return el('tr', { class: 'rd-row', onclick: function () { detail(d); } }, [el('td', null, [el('b', { text: (i + 1) + '. ' + d.name }), d.listed ? null : el('div', { class: 'note', text: 'Not in doctor list' })]), el('td', { text: String(d.range.orders) }), el('td', { text: rs(d.range.billed) }), el('td', { text: rate(d.pct, d.type) }), el('td', null, [el('b', { text: rs(d.range.share) })]), el('td', { text: rs(d.today.share) }), el('td', { text: rs(d.week.share) }), el('td', { text: rs(d.month.share) }), el('td', { text: rs(d.paid) }), el('td', null, [el('b', { class: d.payable >= 1 ? 'rd-due' : '', text: pay(d.payable) })]), el('td', { text: dmy(d.last) })]); });
-      trs.push(el('tr', { class: 'rd-tot' }, [el('td', null, [el('b', { text: 'Total' })]), el('td', { text: String(tot.o) }), el('td', { text: rs(tot.b) }), el('td', { text: '' }), el('td', null, [el('b', { text: rs(tot.s) })]), el('td', { colspan: 3, text: '' }), el('td', null, [el('b', { text: rs(D.doctors.reduce(function (a, d) { return a + d.paid; }, 0)) })]), el('td', null, [el('b', { text: pay(D.payable.due) })]), el('td', { text: '' })]));
+        return el('tr', { class: 'rd-row', onclick: function () { detail(d); } }, [el('td', null, [el('b', { text: (i + 1) + '. ' + d.name }), d.listed ? null : el('div', { class: 'note', text: 'Not in doctor list' })]), el('td', { text: String(d.range.orders) }), el('td', { text: rs(d.range.billed) }), el('td', { text: rate(d.pct, d.type) }), el('td', null, [el('b', { text: rs(d.range.share) })]), el('td', { text: rs(d.today.share) }), el('td', { text: rs(d.week.share) }), el('td', { text: rs(d.month.share) }), el('td', { text: rs(d.paid) }), el('td', null, [el('b', { class: d.payable >= 1 ? 'rd-due' : '', text: pay(d.payable) })]), el('td', null, [spark(d.month_series, 'share')]), el('td', { text: dmy(d.last) })]); });
+      trs.push(el('tr', { class: 'rd-tot' }, [el('td', null, [el('b', { text: 'Total' })]), el('td', { text: String(tot.o) }), el('td', { text: rs(tot.b) }), el('td', { text: '' }), el('td', null, [el('b', { text: rs(tot.s) })]), el('td', { colspan: 3, text: '' }), el('td', null, [el('b', { text: rs(D.doctors.reduce(function (a, d) { return a + d.paid; }, 0)) })]), el('td', null, [el('b', { text: pay(D.payable.due) })]), el('td', { text: '' }), el('td', { text: '' })]));
       tb.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, th)), el('tbody', null, trs)]))); tb.appendChild(el('p', { class: 'note', text: 'Share = billed amount (after discount) x the doctor\'s share %. Click a doctor to see the last 12 months.' }));
     }
     function detail(d) {

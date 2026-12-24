@@ -99,11 +99,16 @@ function refDocAnalytics($s) {
   $per = []; $dayS = []; $wkS = []; $monS = []; $tot = $mk(); $pTot = ['today' => $mk(), 'yday' => $mk(), 'week' => $mk(), 'lweek' => $mk(), 'month' => $mk(), 'lmonth' => $mk()];
   $all = $mk(); $selfN = 0; $selfB = 0; $rangeAll = ['orders' => 0, 'billed' => 0];
   $add = function (&$a, $amt, $sh) { $a['orders']++; $a['billed'] += $amt; $a['share'] += $sh; };
-  foreach (all('SELECT ref_doctor, ref_type, amount, created FROM orders') as $o) {
+  $mix = ['tdc' => ['orders' => 0, 'billed' => 0], 'family' => ['orders' => 0, 'billed' => 0], 'self' => ['orders' => 0, 'billed' => 0]]; $tt = []; $spec = []; $city = [];
+  foreach (all('SELECT ref_doctor, ref_type, amount, created, tests FROM orders') as $o) {
     $c = (int)$o['created']; $amt = (int)$o['amount']; $inR = $c >= $from && $c < $to; $key = refDocKey($o['ref_doctor']);
     if ($inR) { $rangeAll['orders']++; $rangeAll['billed'] += $amt; }
-    if ($key === '' || $key === 'self') { if ($inR) { $selfN++; $selfB += $amt; } continue; }
-    $d = $docs[$key] ?? null; $pct = $d ? ($d['share_pct'] === null ? $def : (float)$d['share_pct']) : $def; $ty = $d ? ($d['share_pct'] === null ? $defT : ($d['share_type'] === 'fixed' ? 'fixed' : 'pct')) : $defT; $sh = refDocShare($amt, $pct, $ty); $fam = ($o['ref_type'] ?? '') === 'family'; if ($fam) $sh = -0.5 * $amt;   /* doctor family: half of the billed amount is adjusted against the doctor's share, so the doctor pays nothing */
+    if ($key === '' || $key === 'self') { if ($inR) { $selfN++; $selfB += $amt; $mix['self']['orders']++; $mix['self']['billed'] += $amt; } continue; }
+    $d = $docs[$key] ?? null; $pct = $d ? ($d['share_pct'] === null ? $def : (float)$d['share_pct']) : $def; $ty = $d ? ($d['share_pct'] === null ? $defT : ($d['share_type'] === 'fixed' ? 'fixed' : 'pct')) : $defT; $sh = refDocShare($amt, $pct, $ty); $fam = ($o['ref_type'] ?? '') === 'family'; if ($fam) $sh = -0.5 * $amt;
+    if ($inR) { $mk2 = $fam ? 'family' : 'tdc'; $mix[$mk2]['orders']++; $mix[$mk2]['billed'] += $amt;
+      foreach (json_decode((string)$o['tests'], true) ?: [] as $t) { $tn = trim((string)($t['name'] ?? '')); if ($tn === '') continue; if (!isset($tt[$tn])) $tt[$tn] = ['name' => $tn, 'n' => 0, 'rev' => 0]; $tt[$tn]['n']++; $tt[$tn]['rev'] += (int)($t['price'] ?? 0); }
+      $sp = $d && trim((string)$d['speciality']) !== '' ? trim($d['speciality']) : 'Not set'; $ct = $d && trim((string)$d['city']) !== '' ? trim($d['city']) : 'Not set';
+      foreach ([[&$spec, $sp], [&$city, $ct]] as $gx) { $gk = mb_strtolower($gx[1]); if (!isset($gx[0][$gk])) $gx[0][$gk] = ['name' => $gx[1], 'orders' => 0, 'billed' => 0]; $gx[0][$gk]['orders']++; $gx[0][$gk]['billed'] += $amt; } }   /* doctor family: half of the billed amount is adjusted against the doctor's share, so the doctor pays nothing */
     if (!isset($per[$key])) $per[$key] = ['id' => $d ? $d['id'] : '', 'name' => $d ? $d['name'] : trim($o['ref_doctor']), 'pct' => $pct, 'type' => $ty, 'listed' => (bool)$d, 'range' => $mk(), 'today' => $mk(), 'week' => $mk(), 'month' => $mk(), 'all' => $mk(), 'last' => 0, 'first' => $c, 'months' => [], 'fam' => ['orders' => 0, 'billed' => 0, 'adj' => 0.0]];
     $p =& $per[$key]; if ($fam) { $p['fam']['orders']++; $p['fam']['billed'] += $amt; $p['fam']['adj'] += 0.5 * $amt; } $di = $dayI($c); $w = $wk($di); $mm = $mon($c);
     $add($p['all'], $amt, $sh); $add($all, $amt, $sh); $p['last'] = max($p['last'], $c); $p['first'] = min($p['first'], $c);
@@ -128,6 +133,10 @@ function refDocAnalytics($s) {
   /* doctors on the list who never referred */
   $listed = count($docs); $active = 0; foreach ($docs as $d) if ((int)$d['active'] === 1) $active++; $quiet = 0; $noShare = 0;
   foreach ($docs as $k => $d) { if (!isset($per[$k])) $quiet++; if ($d['share_pct'] === null && $def == 0) $noShare++; }
+  $topT = array_values($tt); usort($topT, function ($a, $b) { return $b['n'] <=> $a['n']; });
+  $specL = array_values($spec); usort($specL, function ($a, $b) { return $b['billed'] <=> $a['billed']; }); $cityL = array_values($city); usort($cityL, function ($a, $b) { return $b['billed'] <=> $a['billed']; });
+  $dormL = array_values(array_filter($rows, function ($x) use ($now) { return $x['all']['orders'] >= 2 && $x['last'] < $now - 30 * 86400000; })); usort($dormL, function ($a, $b) { return $b['all']['billed'] <=> $a['all']['billed']; });
+  $dormL = array_map(function ($x) { return ['name' => $x['name'], 'last' => $x['last'], 'orders' => $x['all']['orders'], 'billed' => $x['all']['billed'], 'payable' => $x['payable']]; }, array_slice($dormL, 0, 8));
   /* insights */
   $in = []; $rangeRows = array_values(array_filter($rows, function ($r) { return $r['range']['orders'] > 0; })); usort($rangeRows, function ($a, $b) { return $b['range']['billed'] <=> $a['range']['billed']; });
   if ($rangeRows) { $t1 = $rangeRows[0]; $in[] = ['kind' => 'good', 'text' => $t1['name'] . ' is the top referrer in this period: ' . $t1['range']['orders'] . ' orders worth Rs ' . number_format($t1['range']['billed']) . ($tot['billed'] ? ' (' . round($t1['range']['billed'] * 100 / $tot['billed']) . '% of referred revenue).' : '.')]; }
@@ -141,5 +150,6 @@ function refDocAnalytics($s) {
   if ($noShare) $in[] = ['kind' => 'warn', 'text' => $noShare . ' doctor' . ($noShare > 1 ? 's have' : ' has') . ' no share % set, so their share shows as Rs 0. Set a default share % or a share per doctor.'];
   $best = null; foreach ($series['day'] as $dd) if (!$best || $dd['billed'] > $best['billed']) $best = $dd; if ($best && $best['billed'] > 0) $in[] = ['kind' => 'info', 'text' => 'Best referral day in the last 30 days: ' . $best['label'] . ' with ' . $best['orders'] . ' orders (Rs ' . number_format($best['billed']) . ').'];
   out(['default_share' => $def, 'default_type' => $defT, 'listed' => $listed, 'active' => $active, 'range' => ['from' => $from, 'to' => $to, 'referred' => $tot, 'all_orders' => $rangeAll['orders'], 'all_billed' => $rangeAll['billed'], 'self_orders' => $selfN, 'self_billed' => $selfB, 'doctors' => count($rangeRows)], 'all_time' => $all,
+    'mix' => $mix, 'top_tests' => array_slice($topT, 0, 8), 'by_spec' => array_slice($specL, 0, 7), 'by_city' => array_slice($cityL, 0, 7), 'dormant' => $dormL,
     'periods' => $pTot, 'series' => $series, 'doctors' => $rows, 'payable' => ['due' => round($dueTot, 2), 'paid' => round($paidTot, 2), 'earned' => round($all['share'], 2)], 'insights' => $in]);
 }
