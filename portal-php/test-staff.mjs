@@ -71,6 +71,9 @@ try {
   ok((await call('POST', `/staff/orders/${code}/payment`, { token: REC, body: { amount: 900, mode: 'cash' } })).s === 400, 'cannot overpay');
   r = await call('POST', `/staff/orders/${code}/payment`, { token: REC, body: { amount: 800, mode: 'cash' } }); ok(r.j.order.due === 0 && r.j.order.paid === 1300, 'payment settles balance');
   ok((await call('POST', `/staff/orders/${code}/payment`, { token: TECH, body: { amount: 1, mode: 'cash' } })).s === 400, 'technician may take payments (this order is already paid, so it is refused as overpay, not forbidden)');
+  { let q = await call('GET', `/staff/orders/${code}`, { token: REC }); ok(q.j.order.ref_type === 'tdc', 'a referred order defaults to TDC');
+    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', age: 34, sex: 'F', ref_doctor: 'Dr Patil', ref_type: 'family', kind: 'walk-in' } }); ok(q.j.order.ref_type === 'family', 'reception marks the order as doctor family');
+    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', age: 34, sex: 'F', ref_doctor: '', ref_type: 'family', kind: 'walk-in' } }); ok(q.j.order.ref_type === '', 'self orders carry no referral type'); }
   r = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', age: 35, sex: 'F', ref_doctor: 'Dr Patil', kind: 'home', notes: 'Fasting 12h' } }); ok(r.j.order.age === 35 && r.j.order.kind === 'home' && r.j.order.amount === 1300, 'edit patient details keeps billing');
 
   // status
