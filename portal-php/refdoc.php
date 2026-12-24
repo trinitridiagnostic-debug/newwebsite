@@ -76,11 +76,11 @@ function refDocAnalytics($s) {
   $per = []; $dayS = []; $wkS = []; $monS = []; $tot = $mk(); $pTot = ['today' => $mk(), 'yday' => $mk(), 'week' => $mk(), 'lweek' => $mk(), 'month' => $mk(), 'lmonth' => $mk()];
   $all = $mk(); $selfN = 0; $selfB = 0; $rangeAll = ['orders' => 0, 'billed' => 0];
   $add = function (&$a, $amt, $sh) { $a['orders']++; $a['billed'] += $amt; $a['share'] += $sh; };
-  foreach (all('SELECT ref_doctor, amount, created FROM orders') as $o) {
+  foreach (all('SELECT ref_doctor, ref_type, amount, created FROM orders') as $o) {
     $c = (int)$o['created']; $amt = (int)$o['amount']; $inR = $c >= $from && $c < $to; $key = refDocKey($o['ref_doctor']);
     if ($inR) { $rangeAll['orders']++; $rangeAll['billed'] += $amt; }
     if ($key === '' || $key === 'self') { if ($inR) { $selfN++; $selfB += $amt; } continue; }
-    $d = $docs[$key] ?? null; $pct = $d ? ($d['share_pct'] === null ? $def : (float)$d['share_pct']) : $def; $ty = $d ? ($d['share_pct'] === null ? $defT : ($d['share_type'] === 'fixed' ? 'fixed' : 'pct')) : $defT; $sh = refDocShare($amt, $pct, $ty);
+    $d = $docs[$key] ?? null; $pct = $d ? ($d['share_pct'] === null ? $def : (float)$d['share_pct']) : $def; $ty = $d ? ($d['share_pct'] === null ? $defT : ($d['share_type'] === 'fixed' ? 'fixed' : 'pct')) : $defT; $sh = refDocShare($amt, $pct, $ty); if (($o['ref_type'] ?? '') === 'family') $sh *= 0.5;   /* doctor-family bookings earn half the usual share */
     if (!isset($per[$key])) $per[$key] = ['id' => $d ? $d['id'] : '', 'name' => $d ? $d['name'] : trim($o['ref_doctor']), 'pct' => $pct, 'type' => $ty, 'listed' => (bool)$d, 'range' => $mk(), 'today' => $mk(), 'week' => $mk(), 'month' => $mk(), 'all' => $mk(), 'last' => 0, 'first' => $c, 'months' => []];
     $p =& $per[$key]; $di = $dayI($c); $w = $wk($di); $mm = $mon($c);
     $add($p['all'], $amt, $sh); $add($all, $amt, $sh); $p['last'] = max($p['last'], $c); $p['first'] = min($p['first'], $c);

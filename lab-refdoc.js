@@ -93,7 +93,7 @@
       body.appendChild(el('h3', { class: 'rd-h', text: 'Insights' }));
       var ins = el('div', 'rd-ins'); D.insights.forEach(function (i) { ins.appendChild(el('div', 'rd-in ' + i.kind, [i.text])); }); if (!D.insights.length) ins.appendChild(el('div', { class: 'empty', text: 'Insights appear once referrals come in.' })); body.appendChild(ins);
       /* leaderboard */
-      body.appendChild(el('h3', { class: 'rd-h', text: 'Doctor-wise referrals and share' }));
+      body.appendChild(el('h3', { class: 'rd-h', text: 'Doctor-wise referrals and share' })); body.appendChild(el('p', { class: 'note', text: 'Orders marked "Doctor family" count for 50% of the doctor\'s usual share (percentage or fixed amount).' }));
       var srch = el('input', { type: 'search', placeholder: 'Search doctor', value: q }), tb = el('div');
       srch.addEventListener('input', function () { q = srch.value; drawTable(tb); });
       var def = el('input', { value: D.default_share, inputmode: 'decimal', style: 'width:90px' }), dty = el('select', null, [el('option', { value: 'pct', text: '% of billed amount', selected: D.default_type !== 'fixed' }), el('option', { value: 'fixed', text: 'Fixed \u20b9 per order', selected: D.default_type === 'fixed' })]), ms = el('span', 'msg');

@@ -404,6 +404,9 @@ try {
   r = await call('GET', '/staff/refdoctors/analytics', { token: A }); let ad2; const ad = r.j.doctors.find((d) => d.name === 'Dr. Test Referrer');
   ok(r.s === 200 && ad && ad.all.orders === 1 && ad.all.billed === 1000 && ad.all.share === 100 && ad.today.orders === 1 && ad.month.orders === 1, 'analytics: orders, billed and share (10%) for the doctor');
   ok(r.j.series.day.length === 30 && r.j.series.week.length === 12 && r.j.series.month.length === 12 && r.j.periods.today.orders >= 2 && Array.isArray(r.j.insights) && r.j.insights.length > 0, 'analytics: series, periods and insights');
+  { await call('POST', '/staff/refdoctors', { token: A, body: { name: 'Dr. Family Test', mobile: '9845011111', share_pct: 20 } });
+    for (const [mb, ty] of [['9811100001', 'tdc'], ['9811100002', 'family']]) await call('POST', '/staff/orders', { token: REC, body: { name: 'Fam ' + ty, mobile: mb, tests: [{ id: 'L001', name: 'CBC', price: 500 }], ref_doctor: 'Dr. Family Test', ref_type: ty, kind: 'walk-in' } });
+    const fd = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Family Test'); ok(fd && fd.all.orders === 2 && fd.all.billed === 1000 && fd.all.share === 150, 'a Doctor family order earns 50% of the usual share (100 + 50)'); }
   r = await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 75, share_type: 'fixed' } }); ok(r.j.ok, 'admin sets a fixed share per order');
   ad2 = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Test Referrer' || d.name === 'Dr. Test Referrer Renamed'); ok(ad2 && ad2.type === 'fixed' && ad2.all.share === 75 && ad2.all.billed === 1000, 'fixed share is Rs 75 per order, whatever the bill');
   ok((await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 200, share_type: 'pct' } })).s === 400, 'percent above 100 refused');
