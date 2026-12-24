@@ -414,6 +414,14 @@ try {
     ok((await call('POST', '/staff/refdoctors/orders-type', { token: A, body: { name: 'Dr. Brand New Typed', codes: [tdcCode], type: 'family' } })).j.changed === 0, 'orders of another doctor are not changed');
     ok((await call('POST', '/staff/refdoctors/orders-type', { token: A, body: { name: 'Dr. Family Test', codes: [tdcCode], type: 'family' } })).j.changed === 1, 'super admin marks an existing order as Doctor family');
     const f2 = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Family Test'); ok(f2.all.share === 100, 'both family orders now earn half (50 + 50)'); }
+  { const nm = 'Dr. Family Test'; ok((await call('POST', '/staff/refdoctors/payouts', { token: REC, body: { name: nm, amount: 40 } })).s === 403, 'reception cannot record doctor payments');
+    ok((await call('POST', '/staff/refdoctors/payouts', { token: A, body: { name: nm, amount: -5 } })).s === 400, 'a payment must be positive');
+    let q = await call('POST', '/staff/refdoctors/payouts', { token: A, body: { name: nm, amount: 40, note: 'UPI' } }); ok(q.s === 201, 'super admin records a payment to the doctor'); const pid = q.j.id;
+    let fd = (await call('GET', '/staff/refdoctors/analytics', { token: A })); let d1 = fd.j.doctors.find((d) => d.name === nm); ok(d1.paid === 40 && d1.payable === 60 && fd.j.payable.paid >= 40, 'payable = share earned (100) minus paid (40)');
+    ok((await call('GET', '/staff/refdoctors/payouts?name=' + encodeURIComponent(nm), { token: A })).j.payouts.length === 1, 'payment history lists the payment');
+    ok((await call('POST', '/staff/refdoctors/payouts/' + pid + '/delete', { token: REC, body: {} })).s === 403, 'reception cannot delete a payment');
+    ok((await call('POST', '/staff/refdoctors/payouts/' + pid + '/delete', { token: A, body: {} })).j.ok, 'super admin deletes a payment');
+    d1 = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === nm); ok(d1.paid === 0 && d1.payable === 100, 'payable goes back up after deleting the payment'); }
   r = await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 75, share_type: 'fixed' } }); ok(r.j.ok, 'admin sets a fixed share per order');
   ad2 = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Test Referrer' || d.name === 'Dr. Test Referrer Renamed'); ok(ad2 && ad2.type === 'fixed' && ad2.all.share === 75 && ad2.all.billed === 1000, 'fixed share is Rs 75 per order, whatever the bill');
   ok((await call('POST', '/staff/refdoctors/' + rd.id, { token: A, body: { share_pct: 200, share_type: 'pct' } })).s === 400, 'percent above 100 refused');

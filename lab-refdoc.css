@@ -10,3 +10,4 @@
 .rd-ins{display:grid;gap:8px}.rd-in{background:#fff;border:1px solid #e1e8e8;border-left:4px solid #1f8a8a;border-radius:10px;padding:10px 14px}
 .rd-in.good{border-left-color:#1e8a4c}.rd-in.warn{border-left-color:#e8832a;background:#fffaf3}
 .rd-sort{cursor:pointer;user-select:none}.rd-row{cursor:pointer}.rd-row:hover{background:#f1f7f7}.rd-tot td{border-top:2px solid #cfdcdc;background:#f6fafa}
+.rd-due{color:#b3261e}

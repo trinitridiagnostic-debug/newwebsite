@@ -65,13 +65,24 @@ function refDocRoutes($path, $m, $s) {
     foreach ($codes as $c) { $o = one('SELECT id FROM orders WHERE code=? AND LOWER(TRIM(ref_doctor))=?', [clean($c, 30), $k]); if ($o) { q('UPDATE orders SET ref_type=? WHERE id=?', [$ty, $o['id']]); $n++; } }
     out(['ok' => true, 'changed' => $n]);
   }
+  /* payments made to a doctor: payable = all-time share earned - everything paid so far */
+  if ($path === '/staff/refdoctors/payouts' && $m === 'GET') {
+    need($s, 'office'); $k = refDocKey((string)($_GET['name'] ?? '')); if ($k === '') throw bad('Choose a doctor.');
+    out(['payouts' => array_map(function ($p) { return ['id' => $p['id'], 'amount' => (float)$p['amount'], 'paid_on' => (int)$p['paid_on'], 'note' => (string)$p['note'], 'by' => (string)$p['by_name']]; }, all('SELECT * FROM ref_payouts WHERE doc_key=? ORDER BY paid_on DESC, created DESC LIMIT 500', [$k]))]);
+  }
+  if ($path === '/staff/refdoctors/payouts' && $m === 'POST') {
+    need($s, 'office'); $b = body(); $name = clean(field($b, 'name'), 100); $k = refDocKey($name); if ($k === '') throw bad('Choose a doctor.');
+    $amt = field($b, 'amount'); if (!is_numeric($amt) || $amt <= 0 || $amt > 10000000) throw bad('Enter the amount paid.'); $on = (int)field($b, 'paid_on'); if ($on < 1 || $on > nowms() + 86400000) $on = nowms();
+    $id = rnd(10); q('INSERT INTO ref_payouts (id, doc_key, doc_name, amount, paid_on, note, by_name, created) VALUES (?,?,?,?,?,?,?,?)', [$id, $k, $name, round((float)$amt, 2), $on, clean(field($b, 'note'), 200), $s['name'], nowms()]); out(['id' => $id], 201);
+  }
+  if ($m === 'POST' && preg_match('#^/staff/refdoctors/payouts/([A-Za-z0-9_-]+)/delete$#', $path, $r)) { need($s, 'family_edit'); q('DELETE FROM ref_payouts WHERE id=?', [$r[1]]); out(['ok' => true]); }
   if ($m === 'POST' && preg_match('#^/staff/refdoctors/([^/]+?)(?:/(delete))?$#', $path, $r)) {
     $d = one('SELECT * FROM ref_doctors WHERE id=?', [rawurldecode($r[1])]); if (!$d) throw new HttpErr(404, 'Doctor not found.');
     if (($r[2] ?? '') === 'delete') { need($s, 'office'); q('DELETE FROM ref_doctors WHERE id=?', [$d['id']]); out(['ok' => true]); }
     list($name, $mob, $sp, $cl, $ci, $sh, $st, $act) = refDocBody($s, $d);
     if (refDocKey($name) !== refDocKey($d['name'])) {
       if (one('SELECT 1 AS x FROM ref_doctors WHERE LOWER(name)=? AND id<>?', [refDocKey($name), $d['id']])) throw bad('A doctor with this name is already in the list.');
-      q('UPDATE orders SET ref_doctor=? WHERE LOWER(TRIM(ref_doctor))=?', [$name, refDocKey($d['name'])]);   // old orders follow the new name
+      q('UPDATE orders SET ref_doctor=? WHERE LOWER(TRIM(ref_doctor))=?', [$name, refDocKey($d['name'])]); q('UPDATE ref_payouts SET doc_key=?, doc_name=? WHERE doc_key=?', [refDocKey($name), $name, refDocKey($d['name'])]);   // old orders follow the new name
     }
     q('UPDATE ref_doctors SET name=?, mobile=?, speciality=?, clinic=?, city=?, share_pct=?, share_type=?, active=? WHERE id=?', [$name, $mob, $sp, $cl, $ci, $sh, $st, $act, $d['id']]); out(['ok' => true]);
   }
@@ -112,7 +123,8 @@ function refDocAnalytics($s) {
   for ($i = 11; $i >= 0; $i--) { $w = $thisWk - $i; $mon1 = $w * 7 - 3; $series['week'][] = array_merge(['label' => gmdate('j M', $mon1 * 86400), 'key' => $w], $wkS[$w] ?? $mk()); }
   $y = (int)gmdate('Y', (int)(($now + $off) / 1000)); $mo = (int)gmdate('n', (int)(($now + $off) / 1000));
   for ($i = 11; $i >= 0; $i--) { $t = mktime(0, 0, 0, $mo - $i, 1, $y); $k = date('Y-m', $t); $series['month'][] = array_merge(['label' => date('M y', $t), 'key' => $k], $monS[$k] ?? $mk()); }
-  $rows = []; foreach ($per as $p) { $mons = []; foreach ($series['month'] as $sm) $mons[] = array_merge(['label' => $sm['label']], $p['months'][$sm['key']] ?? $mk()); unset($p['months']); $p['month_series'] = $mons; $rows[] = $p; }
+  $paidBy = []; foreach (all('SELECT doc_key, SUM(amount) AS a FROM ref_payouts GROUP BY doc_key') as $x) $paidBy[$x['doc_key']] = (float)$x['a'];
+  $rows = []; $dueTot = 0.0; $paidTot = 0.0; foreach ($per as $p) { $pk = refDocKey($p['name']); $p['paid'] = round($paidBy[$pk] ?? 0, 2); $p['payable'] = round($p['all']['share'] - $p['paid'], 2); $dueTot += $p['payable']; $paidTot += $p['paid']; $mons = []; foreach ($series['month'] as $sm) $mons[] = array_merge(['label' => $sm['label']], $p['months'][$sm['key']] ?? $mk()); unset($p['months']); $p['month_series'] = $mons; $rows[] = $p; }
   /* doctors on the list who never referred */
   $listed = count($docs); $active = 0; foreach ($docs as $d) if ((int)$d['active'] === 1) $active++; $quiet = 0; $noShare = 0;
   foreach ($docs as $k => $d) { if (!isset($per[$k])) $quiet++; if ($d['share_pct'] === null && $def == 0) $noShare++; }
@@ -129,5 +141,5 @@ function refDocAnalytics($s) {
   if ($noShare) $in[] = ['kind' => 'warn', 'text' => $noShare . ' doctor' . ($noShare > 1 ? 's have' : ' has') . ' no share % set, so their share shows as Rs 0. Set a default share % or a share per doctor.'];
   $best = null; foreach ($series['day'] as $dd) if (!$best || $dd['billed'] > $best['billed']) $best = $dd; if ($best && $best['billed'] > 0) $in[] = ['kind' => 'info', 'text' => 'Best referral day in the last 30 days: ' . $best['label'] . ' with ' . $best['orders'] . ' orders (Rs ' . number_format($best['billed']) . ').'];
   out(['default_share' => $def, 'default_type' => $defT, 'listed' => $listed, 'active' => $active, 'range' => ['from' => $from, 'to' => $to, 'referred' => $tot, 'all_orders' => $rangeAll['orders'], 'all_billed' => $rangeAll['billed'], 'self_orders' => $selfN, 'self_billed' => $selfB, 'doctors' => count($rangeRows)], 'all_time' => $all,
-    'periods' => $pTot, 'series' => $series, 'doctors' => $rows, 'insights' => $in]);
+    'periods' => $pTot, 'series' => $series, 'doctors' => $rows, 'payable' => ['due' => round($dueTot, 2), 'paid' => round($paidTot, 2), 'earned' => round($all['share'], 2)], 'insights' => $in]);
 }
