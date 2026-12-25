@@ -404,6 +404,15 @@ try {
   r = await call('GET', '/staff/refdoctors/analytics', { token: A }); let ad2; const ad = r.j.doctors.find((d) => d.name === 'Dr. Test Referrer');
   ok(r.s === 200 && ad && ad.all.orders === 1 && ad.all.billed === 1000 && ad.all.share === 100 && ad.today.orders === 1 && ad.month.orders === 1, 'analytics: orders, billed and share (10%) for the doctor');
   ok(r.j.series.day.length === 30 && r.j.series.week.length === 12 && r.j.series.month.length === 12 && r.j.periods.today.orders >= 2 && Array.isArray(r.j.insights) && r.j.insights.length > 0, 'analytics: series, periods and insights');
+  { const mkO = (mb, tests) => call('POST', '/staff/orders', { token: REC, body: { name: 'Dept ' + mb, mobile: mb, tests, kind: 'walk-in' } });
+    await mkO('9822200001', [{ key: 'T:CBC', name: 'COMPLETE BLOOD COUNT (CBC)', price: 300 }, { key: 'T:SGPT', name: 'ALANINE TRANSAMINASE (SGPT)', price: 225 }]);
+    await mkO('9822200002', [{ key: 'T:TSH', name: 'THYROID STIMULATING HORMONE (TSH)', price: 350 }, { key: 'O:XYZ', name: 'BETA-THALASSEMIA SEQUENCING - (Outlab)', price: 5000 }, { key: 'K:basic-health-package', name: 'Basic Health Package', price: 499 }]);
+    const now = Date.now(); ok((await call('GET', `/staff/reports/departments?from=${now - 86400000}&to=${now + 3600000}&tz=330`, { token: TECH })).s === 403, 'department report needs the reports permission');
+    const q = await call('GET', `/staff/reports/departments?from=${now - 86400000}&to=${now + 3600000}&tz=330`, { token: A }); ok(q.s === 200, 'department report loads');
+    const dn = Object.fromEntries(q.j.departments.map((d) => [d.name, d])); ok(dn['Haematology'] && dn['Clinical Biochemistry'] && dn['Hormones & Immunoassay'] && dn['Molecular & Genetics'] && dn['Health packages'], 'tests land in the right departments');
+    ok(dn['Molecular & Genetics'].out_tests === 1 && dn['Molecular & Genetics'].out_rev === 5000, 'outlab tests are counted separately inside their department');
+    ok(q.j.totals.revenue === q.j.departments.reduce((a, d) => a + d.revenue, 0) && q.j.departments[0].revenue >= q.j.departments[q.j.departments.length - 1].revenue, 'department revenue adds up to the total and is sorted');
+    ok(dn['Haematology'].series.length >= 2 && dn['Haematology'].pending >= 1, 'daily series and pending count are returned'); }
   { await call('POST', '/staff/refdoctors', { token: A, body: { name: 'Dr. Family Test', mobile: '9845011111', share_pct: 20 } });
     for (const [mb, ty] of [['9811100001', 'tdc'], ['9811100002', 'family']]) await call('POST', '/staff/orders', { token: REC, body: { name: 'Fam ' + ty, mobile: mb, tests: [{ id: 'L001', name: 'CBC', price: 500 }], ref_doctor: 'Dr. Family Test', ref_type: ty, kind: 'walk-in' } });
     const fd = (await call('GET', '/staff/refdoctors/analytics', { token: A })).j.doctors.find((d) => d.name === 'Dr. Family Test'); ok(fd && fd.all.orders === 2 && fd.all.billed === 1000 && fd.all.share === -150 && fd.fam.adj === 250, 'a TDC bill earns 20% (+100); a Doctor family bill takes 50% of the billed amount off the share (-250)'); }

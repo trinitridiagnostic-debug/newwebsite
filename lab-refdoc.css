@@ -35,3 +35,7 @@
 @media(max-width:560px){.rdg{grid-template-columns:1fr}.hb-r{grid-template-columns:1fr auto}.hb-t{grid-column:1/3;order:3}.hb-s{grid-column:1/3}}
 .rd-det{margin:8px 0}.rd-det summary{cursor:pointer;color:#1f6f6f;font-weight:600;padding:6px 0}
 .rd-det{margin:8px 0}.rd-det summary{cursor:pointer;color:#1f6f6f;font-weight:600;padding:6px 0}
+/* department report */
+.dn-l.lg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px}.dn-l.lg .dn-i{font-size:.82rem}
+.dpt-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+.tbl tfoot td{border-top:2px solid #cfdcdc;background:#f6fafa}
