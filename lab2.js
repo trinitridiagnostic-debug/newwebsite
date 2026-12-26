@@ -234,13 +234,20 @@
     function dailyEmail() {
       api('GET', '/staff/reports/daily-email').then(function (c) {
         var to = el('input', { type: 'text', value: c.to || '', placeholder: 'owner@example.com, manager@example.com' }), on = el('input', { type: 'checkbox' }); on.checked = !!c.on;
-        var when = el('select', null, opts([['today', 'Today so far'], ['yesterday', 'Yesterday']], 'today')), st = el('div', 'muted', c.last ? 'Last email: ' + c.last : 'No email sent yet.');
-        function save() { return api('POST', '/staff/reports/daily-email', { to: to.value, on: on.checked }); }
-        var m = modal('Daily email report', el('div', null, [
-          el('p', { class: 'muted', text: 'A daily email with revenue, department-wise tests and the referring doctors share. It is sent by a scheduled job on the server (cron), set up once in cPanel.' }),
-          fld('Send to (separate several with commas)', to), el('label', { class: 'chk' }, [on, ' Send the report every day']), fld('Send a test now for', when), st]),
+        var wa = el('textarea', { placeholder: 'Mr. Suresh Patil, 9876543210\nOne person per line: name, mobile', style: 'min-height:80px' }); wa.value = c.wa_to || '';
+        var won = el('input', { type: 'checkbox' }); won.checked = !!c.wa_on; var camp = el('input', { type: 'text', value: c.wa_campaign || 'daily_report_management' });
+        var when = el('select', null, opts([['today', 'Today so far'], ['yesterday', 'Yesterday']], 'today')), st = el('div', 'muted', (c.last ? 'Last email: ' + c.last + '. ' : 'No email sent yet. ') + (c.wa_last ? 'Last WhatsApp: ' + c.wa_last + '.' : 'No WhatsApp sent yet.'));
+        function save() { return api('POST', '/staff/reports/daily-email', { to: to.value, on: on.checked, wa_to: wa.value, wa_on: won.checked, wa_campaign: camp.value }); }
+        function test(ch) { st.textContent = 'Sending...'; save().then(function () { return api('POST', '/staff/reports/daily-email/send', { when: when.value, channel: ch }); }).then(function (r) {
+          if (ch === 'wa') st.textContent = r.error ? r.error : 'WhatsApp sent to ' + r.sent + ' of ' + r.total + ' numbers. The PDF is attached to the message.';
+          else st.textContent = r.ok ? 'Sent to ' + r.sent_to.join(', ') + '. Check the inbox (and Spam).' : r.error; }, function (e) { st.textContent = e.message; }); }
+        modal('Daily report: email and WhatsApp', el('div', null, [
+          el('p', { class: 'muted', text: 'The daily report has revenue, department-wise tests, the complete test list and the referring doctors share. It is sent by a scheduled job on the server (cron), set up once in cPanel.' }),
+          el('h3', { text: 'Email' }), fld('Send to (separate several with commas)', to), el('label', { class: 'chk' }, [on, ' Send the email every day']),
+          el('h3', { text: 'WhatsApp (PDF)' }), fld('WhatsApp numbers, one per line', wa), fld('AiSensy campaign name', camp), el('label', { class: 'chk' }, [won, ' Send the PDF on WhatsApp every day']),
+          fld('Send a test now for', when), st]),
           [{ text: 'Save', cls: 'pri', fn: function () { save().then(function () { toast('Saved.'); }, function (e) { toast(e.message); }); } },
-           { text: 'Save and send test', keep: true, fn: function () { st.textContent = 'Sending...'; save().then(function () { return api('POST', '/staff/reports/daily-email/send', { when: when.value }); }).then(function (r) { st.textContent = r.ok ? 'Sent to ' + r.sent_to.join(', ') + '. Check the inbox (and Spam).' : r.error; }, function (e) { st.textContent = e.message; }); } },
+           { text: 'Test email', keep: true, fn: function () { test('email'); } }, { text: 'Test WhatsApp', keep: true, fn: function () { test('wa'); } },
            { text: 'Close', cls: 'ghost' }]);
       }, function (e) { toast(e.message); });
     }
