@@ -144,6 +144,7 @@
     <section class="card">
       <h2>Tests <span class="pill" id="tn"></span></h2>
       <div class="f"><label for="tq">Find a test (optional)</label><input id="tq" placeholder="Type a test name or code, or browse the list below" autocomplete="off"></div>
+      <div class="row" id="tbar" style="gap:8px;flex-wrap:wrap;margin:8px 0"></div>
       <div class="list" id="tl"></div>
       <div class="row" id="tnav" style="justify-content:space-between;margin-top:10px"></div>
       <h3 style="margin:18px 0 8px;font-size:1.05rem">Add a test</h3>
@@ -156,7 +157,7 @@
         <h3 style="margin:18px 0 8px;font-size:1.05rem">Tests you added</h3><div class="list" id="el"></div>
       </div>
       <div id="hid" hidden>
-        <h3 style="margin:18px 0 8px;font-size:1.05rem">Deleted tests (can be restored)</h3><div class="list" id="hl"></div>
+        <h3 style="margin:18px 0 8px;font-size:1.05rem">Deleted tests (can be restored)</h3><div class="row" style="margin-bottom:8px"><button class="btn ghost sm" type="button" id="restall">Restore all deleted tests</button></div><div class="list" id="hl"></div>
       </div>
     </section>
       </div>
@@ -354,7 +355,9 @@
     hits=hits.slice().sort(function(a,b){return a.n<b.n?-1:a.n>b.n?1:0;});
     var PS=25,pages=Math.max(1,Math.ceil(hits.length/PS));
     if(tpage>=pages)tpage=pages-1;if(tpage<0)tpage=0;
-    hits.slice(tpage*PS,tpage*PS+PS).forEach(function(t){box.appendChild(testRow(t,'Delete'));});
+    var pageHits=hits.slice(tpage*PS,tpage*PS+PS);
+    pageHits.forEach(function(t){box.appendChild(testRow(t,'Delete',true));});
+    renderBar(hits,pageHits);
     if(!hits.length)box.appendChild(el('p','help','No matching tests.'));
     var nav=$('#tnav');nav.textContent='';
     if(hits.length>PS){
@@ -369,8 +372,43 @@
     var el1=$('#el');el1.textContent='';ex.forEach(function(t){el1.appendChild(testRow(t,'Delete'));});
     var hl=$('#hl');hl.textContent='';hi.forEach(function(t){hl.appendChild(testRow(t,'Restore'));});
   }
-  function testRow(t,label){
-    var row=el('div','it'),m=el('div','m');m.appendChild(el('b','',t.n));
+  var selT={};
+  function selCount(){return Object.keys(selT).length;}
+  function renderBar(hits,pageHits){
+    var bar=$('#tbar');bar.textContent='';
+    if(!hits.length)return;
+    var allOn=pageHits.length>0&&pageHits.every(function(t){return selT[t.id];});
+    var lab=el('label','');lab.style.cssText='display:flex;align-items:center;gap:6px;font-size:.9rem';
+    var cb=el('input');cb.type='checkbox';cb.checked=allOn;lab.appendChild(cb);lab.appendChild(document.createTextNode('Select this page'));
+    cb.addEventListener('change',function(){pageHits.forEach(function(t){if(cb.checked)selT[t.id]=1;else delete selT[t.id];});renderTests();});
+    bar.appendChild(lab);
+    if(hits.length>pageHits.length){
+      var sa=el('button','btn ghost sm','Select all '+hits.length+(($('#tq').value.trim())?' matching':''));sa.type='button';
+      sa.addEventListener('click',function(){hits.forEach(function(t){selT[t.id]=1;});renderTests();});bar.appendChild(sa);
+    }
+    var n=selCount();
+    if(n){
+      var cl=el('button','btn ghost sm','Clear selection');cl.type='button';cl.addEventListener('click',function(){selT={};renderTests();});bar.appendChild(cl);
+      var dl=el('button','btn del sm','Delete selected ('+n+')');dl.type='button';
+      dl.addEventListener('click',function(){
+        var all=allTests(),ids=Object.keys(selT),del=all.filter(function(t){return selT[t.id]&&!t.hidden;});
+        if(!del.length){selT={};renderTests();return;}
+        var ex=del.filter(function(t){return t.extra;}).length;
+        if(!confirm('Delete '+del.length+' test'+(del.length>1?'s':'')+' from the website?'+(ex?'\n\n'+ex+' of them were added by you and cannot be restored. The others can be restored from "Deleted tests" below.':'\n\nYou can restore them later from "Deleted tests" below.')+'\n\nNothing goes live until you press Publish changes.'))return;
+        del.forEach(function(t){
+          if(t.extra)cat.extraTests=cat.extraTests.filter(function(x){return x.k!==t.k;});
+          else{delete cat.editedTests[t.id];if(cat.hiddenTests.indexOf(t.id)<0)cat.hiddenTests.push(t.id);}
+        });
+        selT={};setDirty(true);renderTests();
+      });
+      bar.appendChild(dl);
+    }
+  }
+  function testRow(t,label,sel){
+    var row=el('div','it'),m=el('div','m');
+    if(sel){var ck=el('input');ck.type='checkbox';ck.checked=!!selT[t.id];ck.style.cssText='margin-right:10px;flex:0 0 auto';ck.setAttribute('aria-label','Select '+t.n);
+      ck.addEventListener('change',function(){if(ck.checked)selT[t.id]=1;else delete selT[t.id];renderTests();});row.appendChild(ck);}
+m.appendChild(el('b','',t.n));
     m.appendChild(el('small','',t.k+' | '+inr(t.m)+(t.extra?' | added by you':'')+(t.edited?' | edited':'')));
     row.appendChild(m);
     if(label==='Restore'){
@@ -413,6 +451,7 @@
       setDirty(true);renderTests();
     });
   }
+  $('#restall').addEventListener('click',function(){if(!cat||!cat.hiddenTests.length)return;if(!confirm('Restore all '+cat.hiddenTests.length+' deleted tests?'))return;cat.hiddenTests=[];setDirty(true);renderTests();});
   $('#tq').addEventListener('input',function(){tpage=0;if(cat)renderTests();});
 
   /* ---------- add test ---------- */
