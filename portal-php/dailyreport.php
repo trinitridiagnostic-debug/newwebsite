@@ -103,6 +103,12 @@ function dailySend($mode = 'today', $tz = 330) {
 }
 
 function dailyRoutes($path, $m, $s) {
+  if (strpos($path, '/staff/reports/daily-email') !== 0) return;
+  try { dailyRoutes2($path, $m, $s); }
+  catch (HttpErr $e) { throw $e; }
+  catch (Throwable $e) { error_log('[trinetri-portal] daily email: ' . $e); throw new HttpErr(500, 'Daily email problem: ' . $e->getMessage() . ' (' . basename($e->getFile()) . ' line ' . $e->getLine() . ')'); }
+}
+function dailyRoutes2($path, $m, $s) {
   if ($path === '/staff/reports/daily-email' && $m === 'GET') { need($s, 'office'); out(['to' => crmSetting('daily_email_to', ''), 'on' => dailyOn(), 'last' => crmSetting('daily_email_last', ''), 'from' => cfg()['report_email_from'] ?? '']); }
   if ($path === '/staff/reports/daily-email' && $m === 'POST') {
     need($s, 'office'); $b = body(); $list = trim((string)($b['to'] ?? ''));
