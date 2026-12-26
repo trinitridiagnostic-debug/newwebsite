@@ -93,7 +93,12 @@ function refDocRoutes($path, $m, $s) {
 }
 function refDocAnalytics($s) {
   need($s, 'office');
-  $tz = (int)($_GET['tz'] ?? 330); $off = $tz * 60000; $now = nowms(); $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? 0); if ($to <= 0) $to = $now + 86400000;
+  $to = (int)($_GET['to'] ?? 0); if ($to <= 0) $to = nowms() + 86400000;
+  out(refDocBuild((int)($_GET['tz'] ?? 330), (int)($_GET['from'] ?? 0), $to));
+}
+/* the analytics as an array (used by the screen and by the daily email) */
+function refDocBuild($tz, $from, $to) {
+  $off = $tz * 60000; $now = nowms();
   $def = refDocDefault(); $defT = refDocDefaultType(); $docs = []; foreach (all('SELECT * FROM ref_doctors') as $d) $docs[refDocKey($d['name'])] = $d;
   $dayI = function ($ms) use ($off) { return (int)floor(((int)$ms + $off) / 86400000); };
   $today = $dayI($now); $wk = function ($di) { return (int)floor(($di + 3) / 7); }; $thisWk = $wk($today); $mon = function ($ms) use ($off) { return gmdate('Y-m', (int)(((int)$ms + $off) / 1000)); }; $thisMon = $mon($now);
@@ -152,7 +157,7 @@ function refDocAnalytics($s) {
   if ($quiet) $in[] = ['kind' => 'info', 'text' => $quiet . ' of ' . $listed . ' doctors on your list have never referred an order yet.'];
   if ($noShare) $in[] = ['kind' => 'warn', 'text' => $noShare . ' doctor' . ($noShare > 1 ? 's have' : ' has') . ' no share % set, so their share shows as Rs 0. Set a default share % or a share per doctor.'];
   $best = null; foreach ($series['day'] as $dd) if (!$best || $dd['billed'] > $best['billed']) $best = $dd; if ($best && $best['billed'] > 0) $in[] = ['kind' => 'info', 'text' => 'Best referral day in the last 30 days: ' . $best['label'] . ' with ' . $best['orders'] . ' orders (Rs ' . number_format($best['billed']) . ').'];
-  out(['default_share' => $def, 'default_type' => $defT, 'listed' => $listed, 'active' => $active, 'range' => ['from' => $from, 'to' => $to, 'referred' => $tot, 'all_orders' => $rangeAll['orders'], 'all_billed' => $rangeAll['billed'], 'self_orders' => $selfN, 'self_billed' => $selfB, 'doctors' => count($rangeRows)], 'all_time' => $all,
+  return ['default_share' => $def, 'default_type' => $defT, 'listed' => $listed, 'active' => $active, 'range' => ['from' => $from, 'to' => $to, 'referred' => $tot, 'all_orders' => $rangeAll['orders'], 'all_billed' => $rangeAll['billed'], 'self_orders' => $selfN, 'self_billed' => $selfB, 'doctors' => count($rangeRows)], 'all_time' => $all,
     'mix' => $mix, 'top_tests' => array_slice($topT, 0, 8), 'by_spec' => array_slice($specL, 0, 7), 'by_city' => array_slice($cityL, 0, 7), 'dormant' => $dormL,
-    'periods' => $pTot, 'series' => $series, 'doctors' => $rows, 'payable' => ['due' => round($dueTot, 2), 'paid' => round($paidTot, 2), 'earned' => round($all['share'], 2)], 'insights' => $in]);
+    'periods' => $pTot, 'series' => $series, 'doctors' => $rows, 'payable' => ['due' => round($dueTot, 2), 'paid' => round($paidTot, 2), 'earned' => round($all['share'], 2)], 'insights' => $in];
 }

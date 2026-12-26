@@ -522,7 +522,7 @@ function route() {
   customer($path, $m, authed());
 }
 
-try {
+if (!defined('PORTAL_CLI')) try {
   route();
 } catch (HttpErr $e) {
   out(['error' => $e->getMessage()], $e->status);
