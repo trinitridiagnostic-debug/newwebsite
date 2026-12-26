@@ -94,7 +94,7 @@ function sView($o, $full = true) {
   $tests = json_decode($o['tests'], true) ?: [];
   $sub = array_sum(array_column($tests, 'price'));
   $v = ['id' => $o['id'], 'code' => $o['code'], 'name' => $o['name'], 'mobile' => $o['mobile'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'age_unit' => ageUnitOf($o['age_unit'] ?? ''), 'sex' => $o['sex'],
-    'ref_doctor' => $o['ref_doctor'], 'ref_doc_mobile' => $o['ref_doc_mobile'] ?? '', 'ref_type' => $o['ref_doctor'] ? (($o['ref_type'] ?? '') === 'family' ? 'family' : 'tdc') : '', 'kind' => $o['kind'], 'notes' => $o['notes'], 'tests' => $tests, 'subtotal' => $sub, 'discount' => (int)$o['discount'], 'amount' => (int)$o['amount'],
+    'ref_doctor' => $o['ref_doctor'], 'ref_doc_mobile' => $o['ref_doc_mobile'] ?? '', 'order_type' => (string)($o['order_type'] ?? ''), 'ref_type' => $o['ref_doctor'] ? (($o['ref_type'] ?? '') === 'family' ? 'family' : 'tdc') : '', 'kind' => $o['kind'], 'notes' => $o['notes'], 'tests' => $tests, 'subtotal' => $sub, 'discount' => (int)$o['discount'], 'amount' => (int)$o['amount'],
     'paid' => (int)$o['paid'], 'due' => max(0, (int)$o['amount'] - (int)$o['paid']), 'pay_mode' => $o['pay_mode'], 'status' => $o['status'], 'res_status' => $o['res_status'],
     'times' => json_decode($o['times'], true) ?: new stdClass, 'created' => (int)$o['created'], 'hasReport' => !empty($o['report_file']), 'approved_by' => $o['approved_by'],
     'approved_at' => $o['approved_at'] === null ? null : (int)$o['approved_at'], 'doc_sent_at' => empty($o['doc_sent_at']) ? null : (int)$o['doc_sent_at'], 'created_by' => $o['created_by'],
@@ -116,6 +116,8 @@ function demographics($b) {
   return [$age, $sex, clean(field($b, 'ref_doctor'), 80), $kind, cleanBody(field($b, 'notes'), 500), $unit];
 }
 /* referral type for a doctor: 'tdc' (sent to Trinetri Diagnostic Center) or 'family' (the doctor's own family); empty when self */
+const ORDER_TYPES = ['TDC', 'L2L', 'AHS', 'PDC', 'SHL', 'SSC'];
+function orderTypeOf($b, $def = 'TDC') { $v = strtoupper(trim((string)field($b, 'order_type'))); if ($v === '') return $def; if (!in_array($v, ORDER_TYPES, true)) throw bad('Choose an order type: ' . implode(', ', ORDER_TYPES) . '.'); return $v; }
 function docType($b) { if (clean(field($b, 'ref_doctor'), 80) === '') return ''; return field($b, 'ref_type') === 'family' ? 'family' : 'tdc'; }
 function docMobile($b) { $m = preg_replace('/\D/', '', (string)field($b, 'ref_doc_mobile')); return (clean(field($b, 'ref_doctor'), 80) === '' || strlen($m) < 10) ? '' : substr($m, -10); }
 function money($b, $k) { return max(0, (int)round((float)field($b, $k))); }
@@ -141,7 +143,7 @@ function createOrder($s) {
   }
   $cu = one('SELECT id FROM users WHERE mobile=? AND verified=1', [$mobile]);   // a verified customer account sees the new order straight away
   if ($cu) autoLink($cu['id'], $mobile);
-  setVisit($id, $b); q('UPDATE orders SET ref_doc_mobile=?, ref_type=? WHERE id=?', [docMobile($b), docType($b), $id]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
+  setVisit($id, $b); q('UPDATE orders SET ref_doc_mobile=?, ref_type=?, order_type=? WHERE id=?', [docMobile($b), docType($b), orderTypeOf($b), $id]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
   if ($pid !== '') {
     q("UPDATE orders SET ph_id=?, ph_status='assigned', ph_at=? WHERE id=?", [$pid, nowms(), $id]);
   }
@@ -190,7 +192,7 @@ function updateOrder($s, $o) {
   }
   q('UPDATE orders SET name=?, mobile=?, age=?, age_unit=?, sex=?, ref_doctor=?, kind=?, notes=?, tests=?, amount=?, discount=? WHERE id=?',
     [$name, $mobile !== '' ? $mobile : $o['mobile'], $age, $unit, $sex, $doc, $kind, $notes, json_encode($tests, JSON_UNESCAPED_UNICODE), $amount, $disc, $o['id']]);
-  setVisit($o['id'], $b); q('UPDATE orders SET ref_doc_mobile=?, ref_type=? WHERE id=?', [docMobile($b), docType($b), $o['id']]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
+  setVisit($o['id'], $b); q('UPDATE orders SET ref_doc_mobile=?, ref_type=? WHERE id=?', [docMobile($b), docType($b), $o['id']]); if (array_key_exists('order_type', $b)) q('UPDATE orders SET order_type=? WHERE id=?', [orderTypeOf($b, $o['order_type'] ?? 'TDC'), $o['id']]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
   out(['order' => sView(sFresh($o['id']))]);
 }
 
@@ -363,6 +365,7 @@ function staff($path, $m) {
     if ($qq !== '') { $w[] = '(code LIKE ? OR name LIKE ? OR mobile LIKE ?)'; $like = '%' . str_replace(['%', '_'], ['', ''], $qq) . '%'; array_push($a, $like, $like, $like); }
     if (!empty($q['from'])) { $w[] = 'created>=?'; $a[] = (int)$q['from']; } if (!empty($q['to'])) { $w[] = 'created<?'; $a[] = (int)$q['to']; }
     if (isset($q['due']) && $q['due'] === '1') $w[] = 'amount>paid';
+    if (!empty($q['type']) && in_array((string)$q['type'], ORDER_TYPES, true)) { $w[] = 'order_type=?'; $a[] = (string)$q['type']; }
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
     $limit = max(1, min(100, (int)(isset($q['limit']) ? $q['limit'] : 50))); $off = max(0, (int)(isset($q['offset']) ? $q['offset'] : 0));
     $tot = one("SELECT COUNT(*) AS n FROM orders $where", $a);

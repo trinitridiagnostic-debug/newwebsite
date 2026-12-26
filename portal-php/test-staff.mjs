@@ -73,6 +73,11 @@ try {
   ok((await call('POST', `/staff/orders/${code}/payment`, { token: TECH, body: { amount: 1, mode: 'cash' } })).s === 400, 'technician may take payments (this order is already paid, so it is refused as overpay, not forbidden)');
   { let q = await call('GET', `/staff/orders/${code}`, { token: REC }); ok(q.j.order.ref_type === 'tdc', 'a referred order defaults to TDC');
     q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', age: 34, sex: 'F', ref_doctor: 'Dr Patil', ref_type: 'family', kind: 'walk-in' } }); ok(q.j.order.ref_type === 'family', 'reception marks the order as doctor family');
+    ok(q.j.order.order_type === 'TDC', 'an order without a type defaults to TDC');
+    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', order_type: 'L2L' } }); ok(q.j.order.order_type === 'L2L', 'order type can be changed to L2L');
+    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', order_type: 'XYZ' } }); ok(q.s === 400, 'an unknown order type is refused');
+    q = await call('GET', '/staff/orders?type=L2L', { token: REC }); ok(q.j.orders.length >= 1 && q.j.orders.every(x => x.order_type === 'L2L'), 'orders can be filtered by type');
+    q = await call('GET', '/staff/orders?type=SSC', { token: REC }); ok(q.j.orders.length === 0, 'filter by another type is empty');
     q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', age: 34, sex: 'F', ref_doctor: '', ref_type: 'family', kind: 'walk-in' } }); ok(q.j.order.ref_type === '', 'self orders carry no referral type'); }
   r = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', age: 35, sex: 'F', ref_doctor: 'Dr Patil', kind: 'home', notes: 'Fasting 12h' } }); ok(r.j.order.age === 35 && r.j.order.kind === 'home' && r.j.order.amount === 1300, 'edit patient details keeps billing');
 
