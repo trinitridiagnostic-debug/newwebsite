@@ -27,7 +27,7 @@ function dailyBuild($from, $to, $tz) {
   $pmtd = dailyOrdersSum($pmStart, $pmStart + ($to - $mStart));
   $D = deptCollect($from, $to, $tz); $P = deptCollect($from - $len, $from, $tz); $dep = []; $tT = 0; $tR = 0;
   foreach ($D as $d) { $tT += $d['tests']; $tR += $d['revenue']; }
-  foreach ($D as $nm => $d) { $p = $P[$nm] ?? null; $dep[] = ['name' => $nm, 'tests' => $d['tests'], 'revenue' => $d['revenue'], 'share' => $tR ? round($d['revenue'] * 100 / $tR) : 0, 'prev_tests' => $p ? $p['tests'] : 0, 'prev_revenue' => $p ? $p['revenue'] : 0, 'out' => $d['out_tests'], 'pending' => $d['pending']]; }
+  foreach ($D as $nm => $d) { $p = $P[$nm] ?? null; $dep[] = ['name' => $nm, 'tests' => $d['tests'], 'revenue' => $d['revenue'], 'share' => $tR ? round($d['revenue'] * 100 / $tR) : 0, 'prev_tests' => $p ? $p['tests'] : 0, 'prev_revenue' => $p ? $p['revenue'] : 0, 'out' => $d['out_tests'], 'pending' => $d['pending'], 'list' => (function ($t) { $t = array_values($t); usort($t, function ($a, $b) { return $b['n'] <=> $a['n'] ?: $b['rev'] <=> $a['rev']; }); return $t; })($d['top'])]; }
   usort($dep, function ($a, $b) { return $b['revenue'] <=> $a['revenue']; });
   $pT = 0; $pR = 0; foreach ($P as $d) { $pT += $d['tests']; $pR += $d['revenue']; }
   $R = refDocBuild($tz, $from, $to); $docs = [];
@@ -64,6 +64,15 @@ function dailyHtml($d, $label) {
     foreach ($d['dept'] as $x) { $w = $mx ? max(2, round($x['revenue'] * 100 / $mx)) : 0;
       $h .= '<tr><td style="' . $td . '">' . $e($x['name']) . '</td><td style="' . $td . ';text-align:right">' . $x['tests'] . '</td><td style="' . $td . ';text-align:right">' . dailyRs($x['revenue']) . '</td><td style="' . $td . '"><div style="background:#257de0;height:8px;border-radius:4px;width:' . $w . '%"></div></td><td style="' . $td . ';text-align:right;color:' . dailyTone($x['revenue'], $x['prev_revenue']) . '">' . $e(dailyPct($x['revenue'], $x['prev_revenue'])) . '</td><td style="' . $td . ';text-align:right">' . $x['out'] . '</td><td style="' . $td . ';text-align:right">' . $x['pending'] . '</td></tr>'; }
     $h .= '</table>';
+  }
+  /* 2b complete list of tests done, grouped by department */
+  if ($d['dept']) {
+    $h .= '<h3 style="margin:18px 6px 4px;font-size:15px">Tests done - complete list</h3>';
+    foreach ($d['dept'] as $x) {
+      $h .= '<table width="100%" cellspacing="0" cellpadding="0" style="margin-top:8px"><tr><th colspan="3" style="padding:7px 8px;text-align:left;font-size:13px;background:#eaf2fc;color:#1c2430">' . $e($x['name']) . ' <span style="font-weight:400;color:#5b6572">- ' . $x['tests'] . ' tests, ' . dailyRs($x['revenue']) . '</span></th></tr>';
+      foreach ($x['list'] as $t) $h .= '<tr><td style="' . $td . '">' . $e($t['name']) . '</td><td style="' . $td . ';text-align:right;width:12%">x ' . $t['n'] . '</td><td style="' . $td . ';text-align:right;width:20%">' . dailyRs($t['rev']) . '</td></tr>';
+      $h .= '</table>';
+    }
   }
   /* 3 doctors */
   $r = $d['ref']; $mix = $d['mix'];
