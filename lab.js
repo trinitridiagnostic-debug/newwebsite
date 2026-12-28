@@ -295,7 +295,7 @@
     inp.setAttribute('list', id);
     function label(x) { return x.name + ' (' + x.code + ')'; }
     function cur() { var v = inp.value.trim().toLowerCase(); if (!v) return null; return by[v] || null; }
-    function show() { var l = cur(); info.textContent = l ? [l.place, l.key_person, l.phone].filter(Boolean).join(' · ') : (inp.value.trim() ? 'Pick a lab from the list that appears as you type.' : ''); }
+    function show() { var l = cur(); info.textContent = l ? [l.place, l.key_person, l.phone, l.pay_mode ? 'Pays ' + l.pay_mode.toLowerCase() : ''].filter(Boolean).join(' · ') : (inp.value.trim() ? 'Pick a lab from the list that appears as you type.' : ''); }
     inp.addEventListener('input', show); inp.addEventListener('change', show);
     LAB.loadLabs().then(function (labs) {
       var pool = labs.slice(); if (code && !pool.some(function (x) { return x.code === code; })) { var old = (LAB.labsAll || []).filter(function (x) { return x.code === code; })[0]; if (old) pool.push(old); }
