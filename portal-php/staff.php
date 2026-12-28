@@ -94,7 +94,7 @@ function sView($o, $full = true) {
   $tests = json_decode($o['tests'], true) ?: [];
   $sub = array_sum(array_column($tests, 'price'));
   $v = ['id' => $o['id'], 'code' => $o['code'], 'name' => $o['name'], 'mobile' => $o['mobile'], 'age' => $o['age'] === null ? null : (int)$o['age'], 'age_unit' => ageUnitOf($o['age_unit'] ?? ''), 'sex' => $o['sex'],
-    'ref_doctor' => $o['ref_doctor'], 'ref_doc_mobile' => $o['ref_doc_mobile'] ?? '', 'order_type' => (string)($o['order_type'] ?? ''), 'ref_type' => $o['ref_doctor'] ? (($o['ref_type'] ?? '') === 'family' ? 'family' : 'tdc') : '', 'kind' => $o['kind'], 'notes' => $o['notes'], 'tests' => $tests, 'subtotal' => $sub, 'discount' => (int)$o['discount'], 'amount' => (int)$o['amount'],
+    'ref_doctor' => $o['ref_doctor'], 'ref_doc_mobile' => $o['ref_doc_mobile'] ?? '', 'order_type' => (string)($o['order_type'] ?? ''), 'l2l_code' => (string)($o['l2l_code'] ?? ''), 'l2l_name' => (string)($o['l2l_name'] ?? ''), 'ref_type' => $o['ref_doctor'] ? (($o['ref_type'] ?? '') === 'family' ? 'family' : 'tdc') : '', 'kind' => $o['kind'], 'notes' => $o['notes'], 'tests' => $tests, 'subtotal' => $sub, 'discount' => (int)$o['discount'], 'amount' => (int)$o['amount'],
     'paid' => (int)$o['paid'], 'due' => max(0, (int)$o['amount'] - (int)$o['paid']), 'pay_mode' => $o['pay_mode'], 'status' => $o['status'], 'res_status' => $o['res_status'],
     'times' => json_decode($o['times'], true) ?: new stdClass, 'created' => (int)$o['created'], 'hasReport' => !empty($o['report_file']), 'approved_by' => $o['approved_by'],
     'approved_at' => $o['approved_at'] === null ? null : (int)$o['approved_at'], 'doc_sent_at' => empty($o['doc_sent_at']) ? null : (int)$o['doc_sent_at'], 'created_by' => $o['created_by'],
@@ -129,6 +129,7 @@ function createOrder($s) {
   if (mb_strlen($name) < 2) throw bad('Enter the patient name.');
   if (!preg_match('/^[6-9]\d{9}$/', $mobile)) throw bad('Enter a valid 10-digit mobile number.');
   $tests = sTests(field($b, 'tests')); list($age, $sex, $doc, $kind, $notes, $unit) = demographics($b);
+  require_once __DIR__ . '/l2l.php'; $ot = orderTypeOf($b); list($l2c, $l2n) = l2lPick($b, $ot);
   $pid = ''; if ($kind === 'home' && staff_can($s, 'assign')) { $pid = clean(field($b, 'phleb'), 32); if ($pid !== '' && !one("SELECT id FROM staff WHERE id=? AND role='phlebotomist' AND active=1", [$pid])) throw bad('Choose a phlebotomist.'); }
   $sub = array_sum(array_column($tests, 'price')); $disc = staff_can($s, 'billing') ? min($sub, money($b, 'discount')) : 0; $amount = $sub - $disc;
   $paid = staff_can($s, 'billing') ? min($amount, money($b, 'paid')) : 0; $mode = clean(field($b, 'pay_mode'), 12) ?: ($paid ? 'cash' : null);
@@ -143,7 +144,7 @@ function createOrder($s) {
   }
   $cu = one('SELECT id FROM users WHERE mobile=? AND verified=1', [$mobile]);   // a verified customer account sees the new order straight away
   if ($cu) autoLink($cu['id'], $mobile);
-  setVisit($id, $b); q('UPDATE orders SET ref_doc_mobile=?, ref_type=?, order_type=? WHERE id=?', [docMobile($b), docType($b), orderTypeOf($b), $id]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
+  setVisit($id, $b); q('UPDATE orders SET ref_doc_mobile=?, ref_type=?, order_type=?, l2l_code=?, l2l_name=? WHERE id=?', [docMobile($b), docType($b), $ot, $l2c, $l2n, $id]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
   if ($pid !== '') {
     q("UPDATE orders SET ph_id=?, ph_status='assigned', ph_at=? WHERE id=?", [$pid, nowms(), $id]);
   }
@@ -185,6 +186,7 @@ function updateOrder($s, $o) {
   if (mb_strlen($name) < 2) throw bad('Enter the patient name.');
   if ($mobile !== '' && !preg_match('/^[6-9]\d{9}$/', $mobile)) throw bad('Enter a valid 10-digit mobile number.');
   list($age, $sex, $doc, $kind, $notes, $unit) = demographics($b);
+  require_once __DIR__ . '/l2l.php'; $newType = array_key_exists('order_type', $b) ? orderTypeOf($b, $o['order_type'] ?? 'TDC') : null; if ($newType !== null) list($l2c, $l2n) = l2lPick($b, $newType, $o);
   $tests = json_decode($o['tests'], true); $amount = (int)$o['amount']; $disc = (int)$o['discount'];
   if (isset($b['tests'])) {
     if ($o['res_status'] === 'approved') throw bad('The report is already approved. Tests can no longer be changed.');
@@ -192,7 +194,7 @@ function updateOrder($s, $o) {
   }
   q('UPDATE orders SET name=?, mobile=?, age=?, age_unit=?, sex=?, ref_doctor=?, kind=?, notes=?, tests=?, amount=?, discount=? WHERE id=?',
     [$name, $mobile !== '' ? $mobile : $o['mobile'], $age, $unit, $sex, $doc, $kind, $notes, json_encode($tests, JSON_UNESCAPED_UNICODE), $amount, $disc, $o['id']]);
-  setVisit($o['id'], $b); q('UPDATE orders SET ref_doc_mobile=?, ref_type=? WHERE id=?', [docMobile($b), docType($b), $o['id']]); if (array_key_exists('order_type', $b)) q('UPDATE orders SET order_type=? WHERE id=?', [orderTypeOf($b, $o['order_type'] ?? 'TDC'), $o['id']]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
+  setVisit($o['id'], $b); q('UPDATE orders SET ref_doc_mobile=?, ref_type=? WHERE id=?', [docMobile($b), docType($b), $o['id']]); if ($newType !== null) q('UPDATE orders SET order_type=?, l2l_code=?, l2l_name=? WHERE id=?', [$newType, $l2c, $l2n, $o['id']]); require_once __DIR__ . '/refdoc.php'; refDocEnsure($doc, docMobile($b));
   out(['order' => sView(sFresh($o['id']))]);
 }
 
@@ -300,7 +302,7 @@ function staff($path, $m) {
   if ($s['role'] === 'catalog' && !preg_match('#^/staff/(me|password|catalog)(/|$)#', $path)) throw new HttpErr(403, 'Your role does not allow this.');
   if ($s['role'] === 'phleb_lead' && !preg_match('#^/staff/(me|password|phlebotomists|phlebs|visits|leaves|sos|attendance|screening)(/|$)#', $path) && !preg_match('#^/staff/orders/[^/]+/assign$#', $path)) throw new HttpErr(403, 'Your role does not allow this.');
   if ($s['role'] === 'doctor' && strpos($path, '/staff/dr/') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true)) throw new HttpErr(403, 'Your role does not allow this.');
-  if (in_array($s['role'], ['telecaller', 'marketing', 'teamlead', 'manager'], true) && strpos($path, '/staff/crm') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true) && !(staff_can($s, 'new_order') && (($path === '/staff/orders' && $m === 'POST') || ($path === '/staff/patient' && $m === 'GET')))) throw new HttpErr(403, 'Your role does not allow this.');
+  if (in_array($s['role'], ['telecaller', 'marketing', 'teamlead', 'manager'], true) && strpos($path, '/staff/crm') !== 0 && !in_array($path, ['/staff/me', '/staff/password'], true) && !(staff_can($s, 'new_order') && (($path === '/staff/orders' && $m === 'POST') || (($path === '/staff/patient' || $path === '/staff/l2l-labs') && $m === 'GET')))) throw new HttpErr(403, 'Your role does not allow this.');
   if ($path === '/staff/me' && $m === 'GET') out(['staff' => staffPublic($s)]);
   if ($path === '/staff/password' && $m === 'POST') {
     $b = body(); if (!password_verify((string)field($b, 'old'), $s['hash'])) throw bad('Your current password is not correct.');
@@ -318,6 +320,7 @@ function staff($path, $m) {
   if (strpos($path, '/staff/barcodes') === 0) { require_once __DIR__ . '/barcode.php'; bcRoutes($path, $m, $s); }
   if (strpos($path, '/staff/refdoctors') === 0) { require_once __DIR__ . '/refdoc.php'; refDocRoutes($path, $m, $s); }
   if (strpos($path, '/staff/reports/') === 0) { require_once __DIR__ . '/deptreport.php'; deptRoutes($path, $m, $s); require_once __DIR__ . '/dailyreport.php'; dailyRoutes($path, $m, $s); }
+  if (strpos($path, '/staff/l2l-labs') === 0) { require_once __DIR__ . '/l2l.php'; l2lRoutes($path, $m, $s); }
   if ($path === '/staff/screening' && $m === 'GET') { require_once __DIR__ . '/screening.php'; scrStaff($s); }
   require_once __DIR__ . '/phleb.php'; phlebRoutes($path, $m, $s);
   if ($path === '/staff/catalog' && $m === 'GET') { need($s, 'catalog'); out(['catalog' => catalogRead()]); }
@@ -366,6 +369,7 @@ function staff($path, $m) {
     if (!empty($q['from'])) { $w[] = 'created>=?'; $a[] = (int)$q['from']; } if (!empty($q['to'])) { $w[] = 'created<?'; $a[] = (int)$q['to']; }
     if (isset($q['due']) && $q['due'] === '1') $w[] = 'amount>paid';
     if (!empty($q['type']) && in_array((string)$q['type'], ORDER_TYPES, true)) { $w[] = 'order_type=?'; $a[] = (string)$q['type']; }
+    if (!empty($q['lab'])) { $w[] = 'l2l_code=?'; $a[] = strtoupper((string)$q['lab']); }
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
     $limit = max(1, min(100, (int)(isset($q['limit']) ? $q['limit'] : 50))); $off = max(0, (int)(isset($q['offset']) ? $q['offset'] : 0));
     $tot = one("SELECT COUNT(*) AS n FROM orders $where", $a);

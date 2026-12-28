@@ -74,7 +74,17 @@ try {
   { let q = await call('GET', `/staff/orders/${code}`, { token: REC }); ok(q.j.order.ref_type === 'tdc', 'a referred order defaults to TDC');
     q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', age: 34, sex: 'F', ref_doctor: 'Dr Patil', ref_type: 'family', kind: 'walk-in' } }); ok(q.j.order.ref_type === 'family', 'reception marks the order as doctor family');
     ok(q.j.order.order_type === 'TDC', 'an order without a type defaults to TDC');
-    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', order_type: 'L2L' } }); ok(q.j.order.order_type === 'L2L', 'order type can be changed to L2L');
+    q = await call('GET', '/staff/l2l-labs', { token: REC }); ok(q.s === 200 && q.j.labs.length === 0 && q.j.can_edit === false, 'reception sees an empty L2L list at first');
+    q = await call('POST', '/staff/l2l-labs/import', { token: REC, body: { rows: [{ code: 'X', name: 'Y' }] } }); ok(q.s === 403, 'reception cannot import labs');
+    q = await call('POST', '/staff/l2l-labs/import', { token: A, body: { rows: [{ code: 'ABL-GADAG', name: 'AMBIKA LAB GADAG', place: 'Gadag', pincode: 582101, phone: '9620973144', key_person: 'Rohit' }, { code: 'SL-GADAG', name: 'SHODHA LAB GADAG', place: 'Gadag', phone: 9620560397 }, { code: '', name: 'No code' }, { code: 'ABL-GADAG', name: 'AMBIKA LAB GADAG ' }] } }); ok(q.j.added === 2 && q.j.updated === 1 && q.j.skipped === 1, 'import adds new labs, updates same code and skips blanks');
+    q = await call('GET', '/staff/l2l-labs', { token: REC }); ok(q.j.labs.length === 2 && q.j.labs[0].code === 'ABL-GADAG' && q.j.labs[0].key_person === 'Rohit', 'reception can list the labs');
+    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', order_type: 'L2L' } }); ok(q.s === 400 && /lab/i.test(q.j.error), 'L2L needs a lab');
+    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', order_type: 'L2L', l2l_code: 'NOPE' } }); ok(q.s === 400, 'an unknown lab is refused');
+    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', order_type: 'L2L', l2l_code: 'abl-gadag' } }); ok(q.j.order.order_type === 'L2L' && q.j.order.l2l_code === 'ABL-GADAG' && q.j.order.l2l_name === 'AMBIKA LAB GADAG', 'order type can be changed to L2L with a lab');
+    q = await call('GET', '/staff/orders?lab=ABL-GADAG', { token: REC }); ok(q.j.orders.length === 1, 'orders can be filtered by lab');
+    q = await call('POST', '/staff/l2l-labs/ABL-GADAG/active', { token: A, body: { active: false } }); q = await call('GET', '/staff/l2l-labs', { token: REC }); ok(q.j.labs.length === 1, 'a disabled lab is no longer offered');
+    q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', order_type: 'L2L' } }); ok(q.j.order.l2l_code === 'ABL-GADAG', 'an order keeps its lab even if the lab is disabled later');
+    q = await call('POST', '/staff/l2l-labs/ABL-GADAG/active', { token: A, body: { active: true } });
     q = await call('POST', `/staff/orders/${code}/update`, { token: REC, body: { name: 'Asha Rao', mobile: '9876543210', order_type: 'XYZ' } }); ok(q.s === 400, 'an unknown order type is refused');
     q = await call('GET', '/staff/orders?type=L2L', { token: REC }); ok(q.j.orders.length >= 1 && q.j.orders.every(x => x.order_type === 'L2L'), 'orders can be filtered by type');
     q = await call('GET', '/staff/orders?type=SSC', { token: REC }); ok(q.j.orders.length === 0, 'filter by another type is empty');

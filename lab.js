@@ -121,6 +121,7 @@
     ['patients', 'Patients', 'view', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21c1-4 4-6 8-6s7 2 8 6'],
     ['visits', 'Home visits', 'dispatch', 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'],
     ['phlebs', 'Phlebotomists', 'assign', 'M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5'],
+    ['l2l', 'L2L labs', 'office', 'M3 9l9-6 9 6v11H3V9zM9 20v-6h6v6'],
     ['refdocs', 'Referring doctors', 'billing', 'M12 3a4 4 0 100 8 4 4 0 000-8zM5 21v-3a5 5 0 015-5h4a5 5 0 015 5v3M12 13v4M10 15h4'],
     ['barcodes', 'Barcode labels', 'stock', 'M4 5v14M7 5v14M11 5v14M14 5v14M18 5v14M21 5v14'],
     ['screening', 'Phlebo screening', 'dispatch', 'M9 5h10M9 12h10M9 19h10M4 5l1 1 2-2M4 12l1 1 2-2M4 19l1 1 2-2'],
@@ -137,7 +138,7 @@
     ['staff', 'Staff', 'staff', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z'],
     ['acct', 'My account', null, 'M12 8m-4 0a4 4 0 108 0 4 4 0 10-8 0M5 21c1-4 4-6 7-6s6 2 7 6']
   ];
-  var TITLES = { crminsights: 'CRM Insights', dash: 'Dashboard', new: 'New order', bookings: 'Website bookings', orders: 'Orders', visits: 'Home visits', phlebs: 'Phlebotomists', barcodes: 'Barcode labels', refdocs: 'Referring doctors', screening: 'Phlebotomist screening test', crm: 'CRM Leads', drbk: 'Doctor bookings', b2b: 'Doctor B2B prices', crmteam: 'CRM team', crmset: 'Lead integrations', attendance: 'Phlebotomist attendance', order: 'Order', patients: 'Patients', inbox: 'Inbox', reports: 'Reports', stock: 'Stock', templates: 'Result templates', staff: 'Staff', acct: 'My account' };
+  var TITLES = { l2l: 'L2L labs', crminsights: 'CRM Insights', dash: 'Dashboard', new: 'New order', bookings: 'Website bookings', orders: 'Orders', visits: 'Home visits', phlebs: 'Phlebotomists', barcodes: 'Barcode labels', refdocs: 'Referring doctors', screening: 'Phlebotomist screening test', crm: 'CRM Leads', drbk: 'Doctor bookings', b2b: 'Doctor B2B prices', crmteam: 'CRM team', crmset: 'Lead integrations', attendance: 'Phlebotomist attendance', order: 'Order', patients: 'Patients', inbox: 'Inbox', reports: 'Reports', stock: 'Stock', templates: 'Result templates', staff: 'Staff', acct: 'My account' };
   var ROLES = { admin: 'Super admin', catalog: 'Catalog manager', reception: 'Reception', technician: 'Technician', phlebotomist: 'Phlebotomist', phleb_lead: 'Phlebo team lead', telecaller: 'Telecaller', marketing: 'Digital marketing', teamlead: 'Team leader', manager: 'Manager', doctor: 'Doctor partner' };
   LAB.roles = ROLES;
   function tok(v) { try { if (v === null) sessionStorage.removeItem('trin.lab.tok'); else if (v) sessionStorage.setItem('trin.lab.tok', v); else return sessionStorage.getItem('trin.lab.tok') || ''; } catch (e) { } return ''; }
@@ -283,12 +284,33 @@
   function L_confirm(msg, okText, fn) { modal('Please confirm', el('p', { text: msg }), [{ text: 'Cancel', cls: 'ghost' }, { text: okText, cls: 'danger', fn: fn }]); }
   LAB.delOrder = delOrder; LAB.confirmDo = L_confirm;
   LAB.ORDER_TYPES = ['TDC', 'L2L', 'AHS', 'PDC', 'SHL', 'SSC'];
+  /* L2L partner labs: loaded once, then shown in a type-to-search box that appears only when the order type is L2L */
+  LAB.labs = null;
+  LAB.loadLabs = function (force) {
+    if (LAB.labs && !force) return Promise.resolve(LAB.labs);
+    return LAB.api('GET', '/staff/l2l-labs', undefined, { quiet: true }).then(function (r) { LAB.labsAll = r.labs || []; LAB.labs = LAB.labsAll.filter(function (x) { return x.active; }); return LAB.labs; }, function () { LAB.labs = []; return LAB.labs; });
+  };
+  LAB.l2lPick = function (code) {
+    var id = 'l2lx' + Math.random().toString(36).slice(2, 7), inp = LAB.el('input', { type: 'text', placeholder: 'Type the lab name or code to search', autocomplete: 'off' }), dl = LAB.el('datalist', { id: id }), info = LAB.el('div', 'note'), by = {};
+    inp.setAttribute('list', id);
+    function label(x) { return x.name + ' (' + x.code + ')'; }
+    function cur() { var v = inp.value.trim().toLowerCase(); if (!v) return null; return by[v] || null; }
+    function show() { var l = cur(); info.textContent = l ? [l.place, l.key_person, l.phone].filter(Boolean).join(' · ') : (inp.value.trim() ? 'Pick a lab from the list that appears as you type.' : ''); }
+    inp.addEventListener('input', show); inp.addEventListener('change', show);
+    LAB.loadLabs().then(function (labs) {
+      var pool = labs.slice(); if (code && !pool.some(function (x) { return x.code === code; })) { var old = (LAB.labsAll || []).filter(function (x) { return x.code === code; })[0]; if (old) pool.push(old); }
+      pool.forEach(function (x) { by[label(x).toLowerCase()] = x; by[x.code.toLowerCase()] = x; dl.appendChild(LAB.el('option', { value: label(x) })); });
+      if (code && by[code.toLowerCase()]) inp.value = label(by[code.toLowerCase()]); show();
+      if (!labs.length) info.textContent = 'No labs in the L2L list yet. Ask the admin to add them on the L2L labs page.';
+    });
+    return { node: LAB.el('div', null, [inp, dl, info]), get: function () { var l = cur(); return l ? l.code : ''; }, focus: function () { inp.focus(); } };
+  };
   function ordersTable(list) {
     if (!list.length) return el('p', { class: 'empty', text: 'No orders found.' });
     var tb = el('tbody'), act = can('billing') || can('delete_orders');
     list.forEach(function (o) {
       var cells = [
-        el('td', null, [el('b', { text: o.code }), o.order_type ? el('span', { class: 'badge', style: 'margin-left:6px', text: o.order_type }) : null, el('div', { class: 'upd', text: fdt(o.created) })]),
+        el('td', null, [el('b', { text: o.code }), o.order_type ? el('span', { class: 'badge', style: 'margin-left:6px', text: o.order_type }) : null, o.l2l_name ? el('div', { class: 'upd', text: 'Lab: ' + o.l2l_name }) : null, el('div', { class: 'upd', text: fdt(o.created) })]),
         el('td', null, [el('div', { text: o.name }), el('div', { class: 'upd', text: o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o) + (o.sex ? ' ' + o.sex : '') : '') })]),
         el('td', { class: 'hide-s', title: o.tests.map(function (t) { var i = LAB.incOf(t); return t.name + (i ? ' (' + i.join(', ') + ')' : ''); }).join('\n') }, o.tests.map(function (t) { return t.name; }).join(', ').slice(0, 70)),
         el('td', 'num', [el('div', { text: inr(o.amount) }), o.due > 0 ? el('div', { class: 'upd', style: 'color:#b3261e', text: 'Due ' + inr(o.due) }) : el('div', { class: 'upd', text: 'Paid' })]),
@@ -336,7 +358,7 @@
     add(box, [el('h1', { text: 'TRINETRI DIAGNOSTICS' }), el('div', { text: 'K C Rani Road, 3rd Cross Rd, Gadag, Karnataka 582101' }), el('div', { text: 'Phone / WhatsApp: +91 91873 15972' }), el('hr'),
       el('table', null, [el('tr', null, [el('td', { text: 'Order ID' }), el('td', { class: 'r', text: o.code })]), el('tr', null, [el('td', { text: 'Date' }), el('td', { class: 'r', text: fdt(o.created) })]),
         el('tr', null, [el('td', { text: 'Patient' }), el('td', { class: 'r', text: o.name + (o.age != null ? ', ' + LAB.ageTxt(o) + (o.sex ? ' ' + o.sex : '') : '') })]), el('tr', null, [el('td', { text: 'Mobile' }), el('td', { class: 'r', text: o.mobile })]),
-        o.order_type ? el('tr', null, [el('td', { text: 'Order type' }), el('td', { class: 'r', text: o.order_type })]) : null,
+        o.order_type ? el('tr', null, [el('td', { text: 'Order type' }), el('td', { class: 'r', text: o.order_type + (o.l2l_name ? ' - ' + o.l2l_name : '') })]) : null,
         o.ref_doctor ? el('tr', null, [el('td', { text: 'Referred by' }), el('td', { class: 'r', text: o.ref_doctor + (o.ref_doc_mobile ? ' (' + o.ref_doc_mobile + ')' : '') + ' · ' + (o.ref_type === 'family' ? 'Doctor family' : 'TDC') })]) : null]), el('hr'),
       el('table', null, rows), el('hr'),
       el('table', null, [el('tr', null, [el('td', { text: 'Sub total' }), el('td', { class: 'r', text: inr(o.subtotal) })]), o.discount ? el('tr', null, [el('td', { text: 'Discount' }), el('td', { class: 'r', text: '- ' + inr(o.discount) })]) : null,
@@ -355,12 +377,14 @@
   function editModal(o) {
     var n = el('input', { value: o.name }), mb = el('input', { value: o.mobile, inputmode: 'tel' }), ag = el('input', { type: 'number', min: 0, value: o.age == null ? '' : o.age }), agF = LAB.ageField(ag, o.age_unit), sx = el('select', null, [['', 'Sex'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === (o.sex || '') }); }));
     var dcp = window.docPicker(LAB, o.ref_doctor || '', o.ref_doc_mobile || '', o.ref_type), kd = el('select', null, [['walk-in', 'Walk-in'], ['home', 'Home collection']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === o.kind }); })), nt = el('textarea', { text: o.notes || '' }), ot = el('select', null, LAB.ORDER_TYPES.map(function (x) { return el('option', { value: x, text: x, selected: x === (o.order_type || 'TDC') }); })); nt.value = o.notes || '';
+    var lp = LAB.l2lPick(o.l2l_code || ''), lpF = fld('Select lab', lp.node, 'full'); function labShow() { lpF.hidden = ot.value !== 'L2L'; } ot.addEventListener('change', function () { labShow(); if (ot.value === 'L2L') lp.focus(); }); labShow();
     var ms = el('span', 'msg');
     var ad = el('textarea', { placeholder: 'Full address with landmark' }); ad.value = o.addr || ''; var vt = el('input', { type: 'datetime-local' }); vt.value = LAB.toLocalInput(o.slot_at);
     var adF = fld('Home collection address', ad, 'full'), vtF = fld('Visit date and time', vt, 'full'); function homeShow() { adF.hidden = vtF.hidden = kd.value !== 'home'; } kd.addEventListener('change', homeShow); homeShow();
-    modal('Edit patient details', el('div', 'form2', [fld('Name', n, 'full'), fld('Mobile', mb), fld('Age', agF.node), fld('Sex', sx), fld('Order type', ot), fld('Collection', kd), adF, vtF, fld('Referred by', dcp.node, 'full'), fld('Notes', nt, 'full'), ms]), [{ text: 'Cancel', cls: 'ghost' }, {
+    modal('Edit patient details', el('div', 'form2', [fld('Name', n, 'full'), fld('Mobile', mb), fld('Age', agF.node), fld('Sex', sx), fld('Order type', ot), lpF, fld('Collection', kd), adF, vtF, fld('Referred by', dcp.node, 'full'), fld('Notes', nt, 'full'), ms]), [{ text: 'Cancel', cls: 'ghost' }, {
       text: 'Save', keep: true, fn: function (close) {
-        api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/update', { name: n.value, mobile: mb.value, age: ag.value, age_unit: agF.unit(), sex: sx.value, ref_doctor: dcp.get().name, ref_doc_mobile: dcp.get().mobile, ref_type: dcp.get().type, order_type: ot.value, kind: kd.value, notes: nt.value, address: kd.value === 'home' ? ad.value : '', slot: kd.value === 'home' ? LAB.fromLocalInput(vt.value) : '' }).then(function () { close(); toast('Saved'); route(); }).catch(function (e) { say(ms, e.message, 'err'); });
+        if (ot.value === 'L2L' && !lp.get() && !o.l2l_code) return say(ms, 'Select the lab for this L2L order.', 'err');
+        api('POST', '/staff/orders/' + encodeURIComponent(o.code) + '/update', { name: n.value, mobile: mb.value, age: ag.value, age_unit: agF.unit(), sex: sx.value, ref_doctor: dcp.get().name, ref_doc_mobile: dcp.get().mobile, ref_type: dcp.get().type, order_type: ot.value, l2l_code: ot.value === 'L2L' ? lp.get() : '', kind: kd.value, notes: nt.value, address: kd.value === 'home' ? ad.value : '', slot: kd.value === 'home' ? LAB.fromLocalInput(vt.value) : '' }).then(function () { close(); toast('Saved'); route(); }).catch(function (e) { say(ms, e.message, 'err'); });
       }
     }]);
   }
@@ -381,7 +405,7 @@
       if (can('delete_orders')) tools.appendChild(el('button', { type: 'button', class: 'btn sm danger', text: 'Delete order', onclick: function () { delOrder(o); } }));
       if (can('edit_tests')) tools.appendChild(el('button', { type: 'button', class: 'btn sm', text: 'Add / edit tests', onclick: function () { testsModal(o); } }));
       page.appendChild(el('div', 'card', [el('div', 'row', [el('h2', { text: o.code, style: 'margin:0' }), badge(o.status), resBadge(o)]),
-        el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o, true) : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.order_type ? ' · Type: ' + o.order_type : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
+        el('p', null, [el('b', { text: o.name }), ' · ' + o.mobile + (o.age != null ? ' · ' + LAB.ageTxt(o, true) : '') + (o.sex ? ' · ' + ({ M: 'Male', F: 'Female', O: 'Other' }[o.sex]) : '') + (o.order_type ? ' · Type: ' + o.order_type + (o.l2l_name ? ' (' + o.l2l_name + ')' : '') : '') + (o.ref_doctor ? ' · Ref: ' + o.ref_doctor : '') + ' · ' + (o.kind === 'home' ? 'Home collection' : 'Walk-in')]),
         el('p', { class: 'upd', text: 'Created ' + fdt(o.created) + (o.created_by ? ' by ' + o.created_by : '') + (o.notes ? ' · Note: ' + o.notes : '') }), tools]));
       if (o.kind === 'home' && LAB.homeCard) page.appendChild(LAB.homeCard(o));
       /* package contents: every staff role that can open the order sees what each booked package includes */
