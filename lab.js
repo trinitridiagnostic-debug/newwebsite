@@ -96,7 +96,7 @@
   var CATL = window.CATALOG || {}, HID = {}, ED = CATL.editedTests || {};
   (CATL.hiddenTests || []).forEach(function (h) { HID[h] = 1; });
   var TESTS = (window.RAW || []).filter(function (r) { return !HID[r[0] + ':' + r[1]]; }).map(function (r) { var e = ED[r[0] + ':' + r[1]]; return { key: r[0] + ':' + r[1], name: (e && e.n) || r[2], price: e && e.m > 0 ? e.m : r[3] }; })
-    .concat((CATL.extraTests || []).map(function (t) { return { key: 'T:' + t.k, name: t.n, price: t.m }; }));
+    .concat((CATL.extraTests || []).filter(function (t) { return !HID['T:' + t.k]; }).map(function (t) { return { key: 'T:' + t.k, name: t.n, price: t.m }; }));
   var PKGS = (CATL.packages || []).map(function (p) { return { key: 'K:' + p.id, name: p.name, price: p.price, pkg: true, inc: p.includes || [] }; });
   LAB.packages = PKGS; LAB.catalog = PKGS.concat(TESTS);
   /* tests included in a booked package (by key, else by package name); null when it is a single test */

@@ -10,7 +10,7 @@ function beneCatalog() {
   $hid = array_flip($cj['hiddenTests'] ?? []); $ed = $cj['editedTests'] ?? [];
   foreach ((array)$rows as $r) { if (!is_array($r) || count($r) < 4) continue; $k = $r[0] . ':' . $r[1]; if (isset($hid[$k])) continue; $e = $ed[$k] ?? null;
     $c[$k] = ['name' => ($e['n'] ?? '') !== '' ? $e['n'] : $r[2], 'price' => ($e['m'] ?? 0) > 0 ? (int)$e['m'] : (int)$r[3]]; }
-  foreach ($cj['extraTests'] ?? [] as $t) $c['T:' . $t['k']] = ['name' => $t['n'], 'price' => (int)$t['m']];
+  foreach ($cj['extraTests'] ?? [] as $t) if (!isset($hid['T:' . $t['k']])) $c['T:' . $t['k']] = ['name' => $t['n'], 'price' => (int)$t['m']];
   foreach ($cj['packages'] ?? [] as $p) $c['K:' . $p['id']] = ['name' => $p['name'], 'price' => (int)$p['price']];
   return $c;
 }

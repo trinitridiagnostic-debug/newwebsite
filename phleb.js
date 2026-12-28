@@ -322,7 +322,7 @@
     function build() {
       var C = window.CATALOG || {}, hid = {}, ed = C.editedTests || {}; (C.hiddenTests || []).forEach(function (h) { hid[h] = 1; });
       var tests = (window.RAW || []).filter(function (r) { return !hid[r[0] + ':' + r[1]]; }).map(function (r) { var e = ed[r[0] + ':' + r[1]]; return { key: r[0] + ':' + r[1], name: (e && e.n) || r[2], price: e && e.m > 0 ? e.m : r[3] }; })
-        .concat((C.extraTests || []).map(function (t) { return { key: 'T:' + t.k, name: t.n, price: t.m }; }));
+        .concat((C.extraTests || []).filter(function (t) { return !hid['T:' + t.k]; }).map(function (t) { return { key: 'T:' + t.k, name: t.n, price: t.m }; }));
       CATL = (C.packages || []).map(function (p) { return { key: 'K:' + p.id, name: p.name, price: p.price, pkg: true }; }).concat(tests); cb(CATL);
     }
     js('data.js', function () { js('catalog.js', build); });

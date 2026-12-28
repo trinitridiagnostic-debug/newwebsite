@@ -348,7 +348,7 @@
     var hid={};cat.hiddenTests.forEach(function(h){hid[h]=1;});
     var out=[];
     RAW.forEach(function(r){var id=r[0]+':'+r[1],e=cat.editedTests[id];out.push({id:id,k:r[1],n:e?e.n:r[2],m:e?e.m:r[3],on:r[2],om:r[3],edited:!!e,hidden:!!hid[id],extra:false});});
-    cat.extraTests.forEach(function(t){out.push({id:'T:'+t.k,k:t.k,n:t.n,m:t.m,hidden:false,extra:true});});
+    cat.extraTests.forEach(function(t){out.push({id:'T:'+t.k,k:t.k,n:t.n,m:t.m,hidden:!!hid['T:'+t.k],extra:true});});
     return out;
   }
   function renderTests(){
@@ -371,7 +371,7 @@
       nx.addEventListener('click',function(){tpage++;renderTests();});
       nav.appendChild(pv);nav.appendChild(el('span','help','Page '+(tpage+1)+' of '+pages+' ('+hits.length+' tests)'));nav.appendChild(nx);
     }
-    var ex=all.filter(function(t){return t.extra;}),hi=all.filter(function(t){return t.hidden;});
+    var ex=all.filter(function(t){return t.extra&&!t.hidden;}),hi=all.filter(function(t){return t.hidden;});
     $('#extra').hidden=!ex.length;$('#hid').hidden=!hi.length;
     var el1=$('#el');el1.textContent='';ex.forEach(function(t){el1.appendChild(testRow(t,'Delete'));});
     var hl=$('#hl');hl.textContent='';hi.forEach(function(t){hl.appendChild(testRow(t,'Restore'));});
@@ -397,11 +397,10 @@
       dl.addEventListener('click',function(){
         var all=allTests(),ids=Object.keys(selT),del=all.filter(function(t){return selT[t.id]&&!t.hidden;});
         if(!del.length){selT={};renderTests();return;}
-        var ex=del.filter(function(t){return t.extra;}).length;
-        if(!confirm('Delete '+del.length+' test'+(del.length>1?'s':'')+' from the website?'+(ex?'\n\n'+ex+' of them were added by you and cannot be restored. The others can be restored from "Deleted tests" below.':'\n\nYou can restore them later from "Deleted tests" below.')+'\n\nNothing goes live until you press Publish changes.'))return;
+        if(!confirm('Delete '+del.length+' test'+(del.length>1?'s':'')+'?\n\nThey disappear from the website and from New order once you press Publish changes. You can restore them any time from "Deleted tests" below.'))return;
         del.forEach(function(t){
-          if(t.extra)cat.extraTests=cat.extraTests.filter(function(x){return x.k!==t.k;});
-          else{delete cat.editedTests[t.id];if(cat.hiddenTests.indexOf(t.id)<0)cat.hiddenTests.push(t.id);}
+          if(!t.extra)delete cat.editedTests[t.id];
+          if(cat.hiddenTests.indexOf(t.id)<0)cat.hiddenTests.push(t.id);
         });
         selT={};setDirty(true);renderTests();
       });
@@ -449,9 +448,9 @@ m.appendChild(el('b','',t.n));
       setDirty(true);renderTests();
     });
     dl.addEventListener('click',function(){
-      if(!confirm('Delete "'+t.n+'" from the website?'))return;
-      if(t.extra)cat.extraTests=cat.extraTests.filter(function(x){return x.k!==t.k;});
-      else{delete cat.editedTests[t.id];if(cat.hiddenTests.indexOf(t.id)<0)cat.hiddenTests.push(t.id);}
+      if(!confirm('Delete "'+t.n+'"? It is hidden from the website and New order, and you can restore it from "Deleted tests".'))return;
+      if(!t.extra)delete cat.editedTests[t.id];
+      if(cat.hiddenTests.indexOf(t.id)<0)cat.hiddenTests.push(t.id);
       setDirty(true);renderTests();
     });
   }
