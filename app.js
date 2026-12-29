@@ -56,8 +56,9 @@
   var BY={};CAT.forEach(function(it){BY[it.id]=it;});
   /* ---------- packages come from catalog.js (edited in admin.html) ---------- */
   var PKS=CATL.packages||[];
-  function pkCard(p){
-    var z=p.img?'<button type="button" class="zoom" data-full="'+esc(p.imgFull||p.img)+'" aria-label="View the '+esc(p.name)+' poster full size"><img src="'+esc(p.img)+'" alt="'+esc(p.name)+' poster: '+esc(inr(p.price))+(p.mrp?' instead of '+esc(inr(p.mrp)):'')+'" width="720" height="720" loading="lazy"></button>':'';
+  var PKDIM={"trinetri-care.jpg":[640,800],"advance-plus.jpg":[640,640],"basic-health.jpg":[640,640],"lipid-profile.jpg":[640,960],"double-marker.jpg":[640,640],"advance-package.jpg":[640,960],"cancer-male.jpg":[640,800],"diabetic.jpg":[640,640],"hba1c.jpg":[640,640],"ntprobnp.jpg":[640,800],"comprehensive.jpg":[640,640]};
+function pkCard(p){
+    var z=p.img?'<button type="button" class="zoom" data-full="'+esc(p.imgFull||p.img)+'" aria-label="View the '+esc(p.name)+' poster full size"><img src="'+esc(p.img)+'" alt="'+esc(p.name)+' poster: '+esc(inr(p.price))+(p.mrp?' instead of '+esc(inr(p.mrp)):'')+'" width="'+((PKDIM[p.img]||[720,720])[0])+'" height="'+((PKDIM[p.img]||[720,720])[1])+'" loading="lazy" decoding="async"></button>':'';
     return '<article class="card pkc pkc-feat" aria-label="'+esc(p.name)+'"><div class="pkc-body"><span class="tag" style="color:var(--teal)">'+esc(p.tag||'Offer package')+'</span><h3>'+esc(p.name)+'</h3>'+
       '<div class="price">'+(p.mrp?'<s>'+inr(p.mrp)+'</s>':'')+'<b>'+inr(p.price)+'</b><span>'+esc(p.label||'Offer price')+'</span></div>'+
       '<p class="free">'+esc(p.note||'Free home collection')+'</p>'+((p.includes||[]).length?'<details class="pkincl"><summary>What is included</summary><ul>'+p.includes.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></details>':'')+'<a class="btn" href="book.html" data-pick="'+esc(p.name)+'">Book this</a></div>'+z+'</article>';

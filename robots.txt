@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /portal-api/
+
+Sitemap: https://trinetridiagnostics.com/sitemap.xml
