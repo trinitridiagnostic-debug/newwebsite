@@ -19,12 +19,13 @@
     var mx = Math.max.apply(null, items.map(function (x) { return x.v; }).concat([1])); if (!items.length) return el('div', { class: 'note', style: 'padding:12px 0', text: 'Nothing to show for this period.' });
     return el('div', 'hb', items.map(function (x, i) { return el('div', { class: 'hb-r', title: x.label + ': ' + fmt(x.v) + (x.sub ? ' (' + x.sub + ')' : '') }, [el('span', { class: 'hb-n', text: (i + 1) + '. ' + x.label }), el('span', 'hb-t', [el('i', { style: 'width:' + Math.max(2, x.v * 100 / mx) + '%;background:' + colorFn(x) })]), el('span', { class: 'hb-v', text: fmt(x.v) }), x.sub ? el('span', { class: 'hb-s', text: x.sub }) : null]); }));
   }
-  function donut(parts, top, sub) {
+  function donut(parts, top, sub, fmt) {
+    fmt = fmt || rs;
     var tot = parts.reduce(function (a, p) { return a + p.v; }, 0), R = 52, C = 2 * Math.PI * R, off = 0, s = svg(140, 140, 'dn-svg');
     mk(s, 'circle', { cx: 70, cy: 70, r: R, fill: 'none', stroke: '#edf2f2', 'stroke-width': 18 });
     parts.forEach(function (p) { if (p.v <= 0) return; var len = C * p.v / tot, c = mk(s, 'circle', { cx: 70, cy: 70, r: R, fill: 'none', stroke: p.c, 'stroke-width': 18, 'stroke-dasharray': Math.max(len - 2, 0.5) + ' ' + C, 'stroke-dashoffset': -off, transform: 'rotate(-90 70 70)' }); tip(c, p.label + ': ' + rs(p.v) + ' (' + pct(p.v, tot) + '%)'); off += len; });
     mk(s, 'text', { x: 70, y: 68, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: '#1c2f2f' }, top); mk(s, 'text', { x: 70, y: 84, 'text-anchor': 'middle', 'font-size': 8.5, fill: '#6b7c7c' }, sub);
-    return el('div', 'dn', [s, el('div', 'dn-l', parts.map(function (p) { return el('div', 'dn-i', [el('i', { style: 'background:' + p.c }), el('span', null, [el('b', { text: p.label }), el('small', { text: rs(p.v) + ' \u00b7 ' + pct(p.v, tot) + '%' })])]); }))]);
+    return el('div', 'dn', [s, el('div', 'dn-l', parts.map(function (p) { return el('div', 'dn-i', [el('i', { style: 'background:' + p.c }), el('span', null, [el('b', { text: p.label }), el('small', { text: fmt(p.v) + ' \u00b7 ' + pct(p.v, tot) + '%' })])]); }))]);
   }
   /* multi-line trend (daily, or weekly when the range is long) for the leading departments */
   function trend(D, key) {
@@ -101,6 +102,49 @@
     return { load: function (from, to) {
       host.textContent = ''; host.appendChild(el('p', { class: 'note', text: 'Loading the department report...' }));
       return api('GET', '/staff/reports/departments?from=' + from + '&to=' + to + '&tz=' + (-new Date().getTimezoneOffset())).then(function (r) { last = r; draw(r); }).catch(function (e) { host.textContent = ''; host.appendChild(el('p', { class: 'msg err', text: e.message })); });
+    } };
+  };
+
+  /* ---- packages sold: how many, and how many were walk-in or home collection ---- */
+  var WALK = '#257de0', HOME = '#f47230';
+  function pkgDaily(D) {
+    var ser = D.series, n = ser.length, step = n > 45 ? 7 : 1, W = 700, H = 200, pl = 34, pb = 24, pt = 8, bars = [];
+    for (var i = 0; i < n; i += step) { var w = 0, h = 0; for (var j = i; j < Math.min(i + step, n); j++) { w += ser[j].walkin; h += ser[j].home; } bars.push({ day: ser[i].day, w: w, h: h }); }
+    var mx = Math.max.apply(null, bars.map(function (b) { return b.w + b.h; }).concat([1])), s = svg(W, H, 'rd-chart'), bw = Math.max(3, Math.min(34, (W - pl - 10) / bars.length * 0.7));
+    function Y(v) { return pt + (H - pb - pt) * (1 - v / mx); } function X(i) { return pl + (i + 0.5) * (W - pl - 10) / bars.length; }
+    for (var g = 0; g <= 4; g++) { var y = pt + (H - pb - pt) * g / 4; mk(s, 'line', { x1: pl, x2: W - 6, y1: y, y2: y, stroke: '#e1e8e8' }); mk(s, 'text', { x: pl - 6, y: y + 4, 'text-anchor': 'end', 'font-size': 10, fill: '#6b7c7c' }, String(Math.round(mx * (4 - g) / 4))); }
+    bars.forEach(function (b, i) {
+      var x = X(i) - bw / 2, hw = (H - pb - pt) * b.w / mx, hh = (H - pb - pt) * b.h / mx, base = H - pb;
+      if (b.w) { var r1 = mk(s, 'rect', { x: x, y: base - hw, width: bw, height: hw, fill: WALK, rx: 2 }); tip(r1, dayLab(b.day) + ': ' + b.w + ' walk-in'); }
+      if (b.h) { var r2 = mk(s, 'rect', { x: x, y: base - hw - hh - (b.w ? 1.5 : 0), width: bw, height: hh, fill: HOME, rx: 2 }); tip(r2, dayLab(b.day) + ': ' + b.h + ' home collection'); }
+    });
+    for (var k = 0; k < bars.length; k += Math.max(1, Math.ceil(bars.length / 8))) mk(s, 'text', { x: X(k), y: H - 7, 'text-anchor': 'middle', 'font-size': 10, fill: '#6b7c7c' }, dayLab(bars[k].day));
+    return el('div', null, [s, el('div', 'dn-l lg', [el('div', 'dn-i', [el('i', { style: 'background:' + WALK }), el('span', { text: 'Walk-in' })]), el('div', 'dn-i', [el('i', { style: 'background:' + HOME }), el('span', { text: 'Home collection' })])])]);
+  }
+  function pkgCsv(D) {
+    var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var rows = [['Package', 'Sold', 'Walk-in', 'Home collection', 'Revenue (list price)', 'Walk-in revenue', 'Home revenue', 'Average price', 'Sold previous period']].concat(D.packages.map(function (p) { return [p.name, p.sold, p.walkin, p.home, p.revenue, p.walkin_rev, p.home_rev, p.avg_price, p.prev_sold]; }));
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(function (r) { return r.map(q).join(','); }).join('\r\n')], { type: 'text/csv' })); a.download = 'packages-sold-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  L.pkgReport = function (host) {
+    function draw(D) {
+      host.textContent = ''; var T = D.totals, P = D.prev, R = D.packages;
+      if (!R.length) { host.appendChild(el('p', { class: 'empty', text: 'No packages were sold in this period.' })); return; }
+      host.appendChild(el('div', 'rdk-row', [kpi('k-ord', 'Packages sold', String(T.sold), [dl(T.sold, P.sold), ' vs previous period']), kpi('k-rev', 'Package revenue', rs(T.revenue), [dl(T.revenue, P.revenue), ' vs previous period'], null),
+        kpi('k-walk', 'Walk-in', String(T.walkin), [pct(T.walkin, T.sold) + '% of packages \u00b7 ' + rs(T.walkin_rev)]), kpi('k-home', 'Home collection', String(T.home), [pct(T.home, T.sold) + '% of packages \u00b7 ' + rs(T.home_rev)])]));
+      var top = R.slice(0, 8).map(function (x) { return { label: x.name, v: x.sold, sub: x.walkin + ' walk-in, ' + x.home + ' home' }; });
+      host.appendChild(el('div', 'rdg', [card('Walk-in or home collection', 'Packages sold by how the patient was seen', donut([{ label: 'Walk-in', v: T.walkin, c: WALK }, { label: 'Home collection', v: T.home, c: HOME }], String(T.sold), 'packages', function (v) { return v + ' sold'; })),
+        card('Most sold packages', 'Number sold in this period', hbars(top, function (v) { return v + ' sold'; }, function () { return '#6a4ce2'; }))]));
+      host.appendChild(el('div', 'rdc', [el('div', { class: 'rdc-t', text: 'Packages sold each ' + (D.series.length > 45 ? 'week' : 'day') }), pkgDaily(D)]));
+      host.appendChild(el('h3', { class: 'rd-h', text: 'All packages' }));
+      host.appendChild(el('div', 'row', [el('button', { type: 'button', class: 'btn sm ghost', text: 'Download Excel (CSV)', onclick: function () { pkgCsv(D); } }), el('span', { class: 'note', text: 'Revenue is list price before any bill discount. Walk-in and home collection follow how the order was marked.' })]));
+      host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Package', 'Sold', 'Walk-in', 'Home collection', 'Revenue', 'Avg price', 'Change'].map(function (h, i) { return el('th', { class: i ? 'num' : '', text: h }); }))),
+        el('tbody', null, R.map(function (p) { return el('tr', null, [el('td', null, [el('b', { text: p.name })]), el('td', 'num', String(p.sold)), el('td', 'num', String(p.walkin)), el('td', 'num', String(p.home)), el('td', 'num', rs(p.revenue)), el('td', 'num', rs(p.avg_price)), el('td', 'num', dl(p.sold, p.prev_sold))]); })),
+        el('tfoot', null, el('tr', 'rd-tot', [el('td', null, [el('b', { text: 'Total' })]), el('td', 'num', [el('b', { text: String(T.sold) })]), el('td', 'num', [el('b', { text: String(T.walkin) })]), el('td', 'num', [el('b', { text: String(T.home) })]), el('td', 'num', [el('b', { text: rs(T.revenue) })]), el('td', 'num', T.sold ? rs(T.revenue / T.sold) : '-'), el('td', 'num', dl(T.sold, P.sold))]))])));
+    }
+    return { load: function (from, to) {
+      host.textContent = ''; host.appendChild(el('p', { class: 'note', text: 'Loading packages sold...' }));
+      return api('GET', '/staff/reports/packages?from=' + from + '&to=' + to + '&tz=' + (-new Date().getTimezoneOffset())).then(draw).catch(function (e) { host.textContent = ''; host.appendChild(el('p', { class: 'msg err', text: e.message })); });
     } };
   };
 })();

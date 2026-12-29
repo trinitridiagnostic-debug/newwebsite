@@ -39,7 +39,34 @@ function deptCollect($from, $to, $tz) {
   }
   return $D;
 }
+/* packages sold in [from, to): per package how many, revenue, and how many were walk-in or home collection orders */
+function pkgCollect($from, $to, $tz) {
+  $P = []; $days = []; $orders = 0;
+  foreach (all("SELECT tests, created, kind FROM orders WHERE created>=? AND created<? AND tests LIKE '%\"K:%'", [$from, $to]) as $o) {
+    $home = $o['kind'] === 'home'; $di = (int)floor(((int)$o['created'] + $tz * 60000) / 86400000); $has = false;
+    foreach (json_decode($o['tests'], true) ?: [] as $t) {
+      $k = (string)($t['key'] ?? ''); if (strpos($k, 'K:') !== 0) continue; $has = true; $pr = (int)($t['price'] ?? 0); $nm = (string)($t['name'] ?? $k);
+      if (!isset($P[$k])) $P[$k] = ['key' => $k, 'name' => $nm, 'sold' => 0, 'revenue' => 0, 'walkin' => 0, 'home' => 0, 'walkin_rev' => 0, 'home_rev' => 0];
+      $P[$k]['sold']++; $P[$k]['revenue'] += $pr; if ($home) { $P[$k]['home']++; $P[$k]['home_rev'] += $pr; } else { $P[$k]['walkin']++; $P[$k]['walkin_rev'] += $pr; }
+      if (!isset($days[$di])) $days[$di] = ['walkin' => 0, 'home' => 0]; $days[$di][$home ? 'home' : 'walkin']++;
+    }
+    if ($has) $orders++;
+  }
+  return [$P, $days, $orders];
+}
+function pkgTotals($P) { $t = ['sold' => 0, 'revenue' => 0, 'walkin' => 0, 'home' => 0, 'walkin_rev' => 0, 'home_rev' => 0]; foreach ($P as $p) foreach ($t as $k => $_) $t[$k] += $p[$k]; return $t; }
 function deptRoutes($path, $m, $s) {
+  if ($path === '/staff/reports/packages' && $m === 'GET') {
+    need($s, 'office');
+    $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? nowms()); $tz = (int)($_GET['tz'] ?? 330);
+    if ($to <= $from || $to - $from > 366 * 86400000) throw bad('Choose a range of up to one year.');
+    $len = $to - $from; list($cur, $days, $ord) = pkgCollect($from, $to, $tz); list($prev) = pkgCollect($from - $len, $from, $tz);
+    $rows = array_values($cur); usort($rows, function ($a, $b) { return $b['sold'] <=> $a['sold'] ?: $b['revenue'] <=> $a['revenue']; });
+    foreach ($rows as &$r) { $p = $prev[$r['key']] ?? null; $r['prev_sold'] = $p ? $p['sold'] : 0; $r['prev_revenue'] = $p ? $p['revenue'] : 0; $r['avg_price'] = $r['sold'] ? round($r['revenue'] / $r['sold']) : 0; } unset($r);
+    $dayFrom = (int)floor(($from + $tz * 60000) / 86400000); $dayTo = (int)floor(($to - 1 + $tz * 60000) / 86400000); $series = [];
+    for ($i = $dayFrom; $i <= $dayTo; $i++) $series[] = ['day' => $i, 'walkin' => $days[$i]['walkin'] ?? 0, 'home' => $days[$i]['home'] ?? 0];
+    out(['packages' => $rows, 'totals' => pkgTotals($cur), 'prev' => pkgTotals($prev), 'orders' => $ord, 'series' => $series, 'from' => $from, 'to' => $to]);
+  }
   if ($path !== '/staff/reports/departments' || $m !== 'GET') return;
   need($s, 'office');
   $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? nowms()); $tz = (int)($_GET['tz'] ?? 330);
