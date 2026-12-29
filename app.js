@@ -28,7 +28,7 @@
     var start=function(){clearInterval(timer);if(reduce)return;timer=setInterval(function(){go(cur+1);},DUR);};
     var go=function(n){
       cur=(n+slides.length)%slides.length;
-      slides.forEach(function(s,k){s.classList.toggle('on',k===cur);s.setAttribute('aria-hidden',k===cur?'false':'true');});
+      slides.forEach(function(s,k){s.classList.toggle('on',k===cur);s.setAttribute('aria-hidden',k===cur?'false':'true');if(k===cur)s.removeAttribute('inert');else s.setAttribute('inert','');});
       dots.forEach(function(d,k){d.classList.toggle('on',k===cur);d.setAttribute('aria-current',k===cur?'true':'false');});
       start();
     };

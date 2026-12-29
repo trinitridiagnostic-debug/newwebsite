@@ -610,3 +610,5 @@ nav.main a.lgn:hover,nav.main a.lgn:focus-visible{background:var(--teal);color:#
 
 /* keep the page from jumping while the lists are drawn by script */
 .pkfg:empty{min-height:1400px}#pkrail:empty{min-height:420px}#cat:empty{min-height:900px}#cg:empty{min-height:260px}
+
+.skip{position:absolute;left:-9999px;top:0;background:#111;color:#fff;padding:10px 16px;z-index:9999}.skip:focus{left:8px;top:8px}

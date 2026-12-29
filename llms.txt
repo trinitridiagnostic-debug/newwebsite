@@ -1,0 +1,18 @@
+# Trinetri Diagnostics
+
+> Pathology and diagnostic laboratory in Betageri, Gadag, Karnataka, India. Online test booking with free home sample collection, health packages, reports sent to phone.
+
+Address: K C Rani Road, 3rd Cross Rd, Betageri, Gadag, Karnataka 582101
+Phone / WhatsApp: +91 91873 15972
+Hours: Mon-Sat 7:00-22:00, Sun 7:00-14:00
+
+## Pages
+- [Home](https://trinetridiagnostics.com/): overview
+- [Book a test](https://trinetridiagnostics.com/tests.html): lab tests by health concern
+- [Health packages](https://trinetridiagnostics.com/packages.html): checkup packages and offer prices
+- [Book home collection](https://trinetridiagnostics.com/book.html)
+- [FAQ](https://trinetridiagnostics.com/faq.html): preparation and reports
+- [Contact](https://trinetridiagnostics.com/contact.html)
+- [About](https://trinetridiagnostics.com/about.html)
+
+Information only; not a substitute for professional medical advice.
