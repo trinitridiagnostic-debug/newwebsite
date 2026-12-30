@@ -65,7 +65,15 @@ function deptRoutes($path, $m, $s) {
     foreach ($rows as &$r) { $p = $prev[$r['key']] ?? null; $r['prev_sold'] = $p ? $p['sold'] : 0; $r['prev_revenue'] = $p ? $p['revenue'] : 0; $r['avg_price'] = $r['sold'] ? round($r['revenue'] / $r['sold']) : 0; } unset($r);
     $dayFrom = (int)floor(($from + $tz * 60000) / 86400000); $dayTo = (int)floor(($to - 1 + $tz * 60000) / 86400000); $series = [];
     for ($i = $dayFrom; $i <= $dayTo; $i++) $series[] = ['day' => $i, 'walkin' => $days[$i]['walkin'] ?? 0, 'home' => $days[$i]['home'] ?? 0];
-    out(['packages' => $rows, 'totals' => pkgTotals($cur), 'prev' => pkgTotals($prev), 'orders' => $ord, 'series' => $series, 'from' => $from, 'to' => $to]);
+    $bk = []; $cr = [];
+    foreach (all("SELECT code, name, tests, kind, created, created_by FROM orders WHERE created>=? AND created<? AND tests LIKE '%\"K:%' ORDER BY created DESC", [$from, $to]) as $o) {
+      $by = trim((string)$o['created_by']) !== '' ? (string)$o['created_by'] : 'Online booking (customer)'; $pk = []; $rev = 0;
+      foreach (json_decode($o['tests'], true) ?: [] as $t) { if (strpos((string)($t['key'] ?? ''), 'K:') === 0) { $pk[] = (string)($t['name'] ?? ''); $rev += (int)($t['price'] ?? 0); } }
+      if (!isset($cr[$by])) $cr[$by] = ['name' => $by, 'orders' => 0, 'packages' => 0, 'revenue' => 0]; $cr[$by]['orders']++; $cr[$by]['packages'] += count($pk); $cr[$by]['revenue'] += $rev;
+      if (count($bk) < 1000) $bk[] = ['code' => $o['code'], 'patient' => $o['name'], 'packages' => $pk, 'revenue' => $rev, 'kind' => $o['kind'], 'created' => (int)$o['created'], 'by' => $by];
+    }
+    $cr = array_values($cr); usort($cr, function ($a, $b) { return $b['packages'] <=> $a['packages']; });
+    out(['bookings' => $bk, 'by_creator' => $cr, 'packages' => $rows, 'totals' => pkgTotals($cur), 'prev' => pkgTotals($prev), 'orders' => $ord, 'series' => $series, 'from' => $from, 'to' => $to]);
   }
   if ($path === '/staff/reports/payments' && $m === 'GET') {
     need($s, 'office');

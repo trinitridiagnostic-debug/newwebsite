@@ -142,6 +142,16 @@
         el('tbody', null, R.map(function (p) { return el('tr', null, [el('td', null, [el('b', { text: p.name })]), el('td', 'num', String(p.sold)), el('td', 'num', String(p.walkin)), el('td', 'num', String(p.home)), el('td', 'num', rs(p.revenue)), el('td', 'num', rs(p.avg_price)), el('td', 'num', dl(p.sold, p.prev_sold))]); })),
         el('tfoot', null, el('tr', 'rd-tot', [el('td', null, [el('b', { text: 'Total' })]), el('td', 'num', [el('b', { text: String(T.sold) })]), el('td', 'num', [el('b', { text: String(T.walkin) })]), el('td', 'num', [el('b', { text: String(T.home) })]), el('td', 'num', [el('b', { text: rs(T.revenue) })]), el('td', 'num', T.sold ? rs(T.revenue / T.sold) : '-'), el('td', 'num', dl(T.sold, P.sold))]))])));
     }
+    var drawOld = draw; draw = function (D) {
+      drawOld(D); if (!D.bookings || !D.bookings.length) return;
+      host.appendChild(el('h3', { class: 'rd-h', text: 'Who created the package bookings' }));
+      host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Created by', 'Orders', 'Packages', 'Package revenue'].map(function (h, i) { return el('th', { class: i ? 'num' : '', text: h }); }))),
+        el('tbody', null, D.by_creator.map(function (c) { return el('tr', null, [el('td', null, [el('b', { text: c.name })]), el('td', 'num', String(c.orders)), el('td', 'num', String(c.packages)), el('td', 'num', rs(c.revenue))]); }))])));
+      host.appendChild(el('h3', { class: 'rd-h', text: 'Package bookings (' + D.bookings.length + ')' }));
+      host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Order', 'Patient', 'Package', 'Type', 'Date', 'Created by', 'Price'].map(function (h, i) { return el('th', { class: i === 6 ? 'num' : '', text: h }); }))),
+        el('tbody', null, D.bookings.slice(0, 300).map(function (b) { return el('tr', null, [el('td', null, [el('b', { text: b.code })]), el('td', null, b.patient || ''), el('td', null, b.packages.join(', ')), el('td', null, b.kind === 'home' ? 'Home' : 'Walk-in'), el('td', null, new Date(b.created).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })), el('td', null, b.by), el('td', 'num', rs(b.revenue))]); }))])));
+      if (D.bookings.length > 300) host.appendChild(el('p', { class: 'note', text: 'Showing the latest 300 bookings.' }));
+    };
     return { load: function (from, to) {
       host.textContent = ''; host.appendChild(el('p', { class: 'note', text: 'Loading packages sold...' }));
       return api('GET', '/staff/reports/packages?from=' + from + '&to=' + to + '&tz=' + (-new Date().getTimezoneOffset())).then(draw).catch(function (e) { host.textContent = ''; host.appendChild(el('p', { class: 'msg err', text: e.message })); });
