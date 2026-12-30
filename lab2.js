@@ -222,18 +222,20 @@
 
   /* ======================= REPORTS ======================= */
   L.views.reports = function (page, _a, done) {
-    var range = el('select', null, opts([['0', 'Today'], ['-1', 'Yesterday'], ['-6', 'Last 7 days'], ['-29', 'Last 30 days'], ['m', 'This month'], ['c', 'Custom dates']], '-6'));
+    var range = el('select', null, opts([['0', 'Today'], ['-1', 'Yesterday'], ['-6', 'Last 7 days'], ['-29', 'Last 30 days'], ['w', 'This week'], ['m', 'This month'], ['lm', 'Last month'], ['c', 'Custom dates']], '-6'));
     var f = el('input', { type: 'date' }), t = el('input', { type: 'date' }), body = el('div'), last = null;
     function bounds() {
       var v = range.value, now = L.dayStart(0), DAY = 86400000;
       if (v === '0') return [now, now + DAY]; if (v === '-1') return [L.dayStart(-1), now]; if (v === 'm') { var d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return [d.getTime(), now + DAY]; }
+      if (v === 'w') { var wd = (new Date().getDay() + 6) % 7; return [L.dayStart(-wd), now + DAY]; }
+      if (v === 'lm') { var e = new Date(); e.setDate(1); e.setHours(0, 0, 0, 0); var s0 = new Date(e.getFullYear(), e.getMonth() - 1, 1).getTime(); return [s0, e.getTime()]; }
       if (v === 'c') { if (!f.value || !t.value) return null; var a = new Date(f.value + 'T00:00:00').getTime(), b = new Date(t.value + 'T00:00:00').getTime() + DAY; return [a, b]; }
       return [L.dayStart(Number(v)), now + DAY];
     }
     function dayLabel(d) { var x = new Date(d * 86400000); return x.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x.getUTCMonth()]; }
-    var tab = 'over', deptHost = el('div'), dept = L.deptReport ? L.deptReport(deptHost) : null, pkgHost = el('div'), pkg = L.pkgReport ? L.pkgReport(pkgHost) : null, tabs = el('div', 'rd-chips'), csvBtn = null;
-    function setTab(k) { tab = k; Array.prototype.forEach.call(tabs.children, function (c) { c.classList.toggle('on', c.getAttribute('data-k') === k); }); body.hidden = k !== 'over'; deptHost.hidden = k !== 'dept'; pkgHost.hidden = k !== 'pkg'; if (csvBtn) csvBtn.hidden = k !== 'over'; load(); }
-    [['over', 'Overview'], ['dept', 'Departments'], ['pkg', 'Packages sold']].forEach(function (x) { if ((x[0] === 'dept' && !dept) || (x[0] === 'pkg' && !pkg)) return; tabs.appendChild(el('button', { type: 'button', class: 'rd-chip' + (x[0] === tab ? ' on' : ''), 'data-k': x[0], text: x[1], onclick: function () { setTab(x[0]); } })); });
+    var tab = 'over', deptHost = el('div'), dept = L.deptReport ? L.deptReport(deptHost) : null, pkgHost = el('div'), pkg = L.pkgReport ? L.pkgReport(pkgHost) : null, payHost = el('div'), pay = L.payReport ? L.payReport(payHost) : null, tabs = el('div', 'rd-chips'), csvBtn = null;
+    function setTab(k) { tab = k; Array.prototype.forEach.call(tabs.children, function (c) { c.classList.toggle('on', c.getAttribute('data-k') === k); }); body.hidden = k !== 'over'; deptHost.hidden = k !== 'dept'; pkgHost.hidden = k !== 'pkg'; payHost.hidden = k !== 'pay'; if (csvBtn) csvBtn.hidden = k !== 'over'; load(); }
+    [['over', 'Overview'], ['dept', 'Departments'], ['pkg', 'Packages sold'], ['pay', 'Payments by mode']].forEach(function (x) { if ((x[0] === 'dept' && !dept) || (x[0] === 'pkg' && !pkg) || (x[0] === 'pay' && !pay)) return; tabs.appendChild(el('button', { type: 'button', class: 'rd-chip' + (x[0] === tab ? ' on' : ''), 'data-k': x[0], text: x[1], onclick: function () { setTab(x[0]); } })); });
     function dailyEmail() {
       api('GET', '/staff/reports/daily-email').then(function (c) {
         var to = el('input', { type: 'text', value: c.to || '', placeholder: 'owner@example.com, manager@example.com' }), on = el('input', { type: 'checkbox' }); on.checked = !!c.on;
@@ -255,6 +257,7 @@
       }, function (e) { toast(e.message); });
     }
     function load() {
+      if (tab === 'pay') { var bq = bounds(); f.parentNode.hidden = t.parentNode.hidden = range.value !== 'c'; if (!bq) { payHost.textContent = ''; return; } pay.load(bq[0], bq[1]); return; }
       if (tab === 'pkg') { var bp = bounds(); f.parentNode.hidden = t.parentNode.hidden = range.value !== 'c'; if (!bp) { pkgHost.textContent = ''; return; } pkg.load(bp[0], bp[1]); return; }
       if (tab === 'dept') { var bd = bounds(); f.parentNode.hidden = t.parentNode.hidden = range.value !== 'c'; if (!bd) { deptHost.textContent = ''; return; } dept.load(bd[0], bd[1]); return; }
       loadOverview();
@@ -279,7 +282,7 @@
       var a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv' })), download: 'trinetri-report.csv' }); document.body.appendChild(a); a.click(); a.remove();
     }
     [range, f, t].forEach(function (x) { x.addEventListener('change', load); });
-    csvBtn = btn('Download CSV', 'ghost', csv); page.appendChild(tabs); page.appendChild(el('div', 'card', [el('div', 'filters', [fld('Period', range), fld('From', f), fld('To', t), csvBtn, btn('Daily email', 'ghost', dailyEmail)])])); page.appendChild(body); deptHost.hidden = true; pkgHost.hidden = true; page.appendChild(deptHost); page.appendChild(pkgHost); loadOverview();
+    csvBtn = btn('Download CSV', 'ghost', csv); page.appendChild(tabs); page.appendChild(el('div', 'card', [el('div', 'filters', [fld('Period', range), fld('From', f), fld('To', t), csvBtn, btn('Daily email', 'ghost', dailyEmail)])])); page.appendChild(body); deptHost.hidden = true; pkgHost.hidden = true; payHost.hidden = true; page.appendChild(deptHost); page.appendChild(pkgHost); page.appendChild(payHost); loadOverview();
   };
 
   /* ======================= STOCK ======================= */

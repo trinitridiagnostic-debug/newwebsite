@@ -147,4 +147,36 @@
       return api('GET', '/staff/reports/packages?from=' + from + '&to=' + to + '&tz=' + (-new Date().getTimezoneOffset())).then(draw).catch(function (e) { host.textContent = ''; host.appendChild(el('p', { class: 'msg err', text: e.message })); });
     } };
   };
+
+  /* Payments by mode: cash, UPI, card, online. Grouped by day, week or month. */
+  L.payReport = function (host) {
+    var MODES = [['cash', 'Cash', '#00b894'], ['upi', 'UPI', '#6a4ce2'], ['card', 'Card', '#ee7fac'], ['online', 'Online', '#257de0'], ['other', 'Other', '#8e9a9a']];
+    var group = el('select', null, [['d', 'Daily'], ['w', 'Weekly'], ['m', 'Monthly']].map(function (x) { return el('option', { value: x[0], text: x[1] }); })), data = null;
+    function key(d) { var x = new Date(d * 86400000), g = group.value; if (g === 'd') return [d, dayLab(d)]; if (g === 'm') { var m = x.getUTCFullYear() * 12 + x.getUTCMonth(); return [m, ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x.getUTCMonth()] + ' ' + x.getUTCFullYear()]; } var wd = (x.getUTCDay() + 6) % 7, st = d - wd; return [st, 'Week of ' + dayLab(st)]; }
+    function csv() {
+      var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }, rows = [['Order', 'Patient', 'Amount paid', 'Mode', 'Date']].concat(data.orders.map(function (o) { return [o.code, o.name, o.paid, o.mode.toUpperCase(), new Date(o.created).toLocaleString('en-IN')]; }));
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(function (r) { return r.map(q).join(','); }).join('\r\n')], { type: 'text/csv' })); a.download = 'payments-by-mode-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    }
+    function draw() {
+      var D = data; host.textContent = ''; if (!D) return;
+      var tot = D.collected, M = D.modes;
+      host.appendChild(el('div', 'rdk-row', MODES.filter(function (m) { return m[0] !== 'other' || M.other.n; }).map(function (m) { return kpi('k-' + m[0], m[1], rs(M[m[0]].amount), [pct(M[m[0]].amount, tot) + '% \u00b7 ' + M[m[0]].n + ' orders']); }).concat([kpi('k-rev', 'Total collected', rs(tot), ['Billed ' + rs(D.billed) + ' \u00b7 Due ' + rs(D.due)])])));
+      host.appendChild(card('Payment mode share', 'Money collected in this period', donut(MODES.map(function (m) { return { label: m[1], v: M[m[0]].amount, c: m[2] }; }).filter(function (x) { return x.v > 0; }), rs(tot), 'collected')));
+      var B = {}, order = []; D.days.forEach(function (r) { var k = key(r.day); if (!B[k[0]]) { B[k[0]] = { l: k[1], cash: 0, upi: 0, card: 0, online: 0, other: 0 }; order.push(k[0]); } MODES.forEach(function (m) { B[k[0]][m[0]] += r[m[0]]; }); });
+      order.sort(function (a, b) { return a - b; });
+      host.appendChild(el('div', 'row', [el('span', { class: 'note', text: 'Show' }), group, el('button', { type: 'button', class: 'btn sm ghost', text: 'Download Excel (CSV)', onclick: csv }), el('span', { class: 'note', text: 'Each order is counted in the mode of its latest payment, on the date the order was created.' })]));
+      host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Period', 'Cash', 'UPI', 'Card', 'Online', 'Other', 'Total'].map(function (h, i) { return el('th', { class: i ? 'num' : '', text: h }); }))),
+        el('tbody', null, order.map(function (k) { var b = B[k], t = b.cash + b.upi + b.card + b.online + b.other; return el('tr', null, [el('td', null, [el('b', { text: b.l })])].concat(['cash', 'upi', 'card', 'online', 'other'].map(function (m) { return el('td', 'num', b[m] ? rs(b[m]) : '-'); })).concat([el('td', 'num', [el('b', { text: rs(t) })])])); })),
+        el('tfoot', null, el('tr', 'rd-tot', [el('td', null, [el('b', { text: 'Total' })])].concat(['cash', 'upi', 'card', 'online', 'other'].map(function (m) { return el('td', 'num', [el('b', { text: rs(M[m].amount) })]); })).concat([el('td', 'num', [el('b', { text: rs(tot) })])])))])));
+      host.appendChild(el('h3', { class: 'rd-h', text: 'Payments received (' + D.orders.length + ')' }));
+      host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Order', 'Patient', 'Date', 'Mode', 'Paid'].map(function (h, i) { return el('th', { class: i === 4 ? 'num' : '', text: h }); }))),
+        el('tbody', null, D.orders.slice(0, 300).map(function (o) { return el('tr', null, [el('td', null, [el('b', { text: o.code })]), el('td', null, o.name || ''), el('td', null, new Date(o.created).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })), el('td', null, o.mode.toUpperCase()), el('td', 'num', rs(o.paid))]); }))])));
+      if (D.orders.length > 300) host.appendChild(el('p', { class: 'note', text: 'Showing the latest 300. Download the CSV for all.' }));
+    }
+    group.style.cssText='width:auto;min-width:120px'; group.addEventListener('change', draw);
+    return { load: function (from, to) {
+      host.textContent = ''; host.appendChild(el('p', { class: 'note', text: 'Loading payments...' }));
+      return api('GET', '/staff/reports/payments?from=' + from + '&to=' + to + '&tz=' + (-new Date().getTimezoneOffset())).then(function (D) { data = D; draw(); }).catch(function (e) { host.textContent = ''; host.appendChild(el('p', { class: 'msg err', text: e.message })); });
+    } };
+  };
 })();

@@ -67,6 +67,23 @@ function deptRoutes($path, $m, $s) {
     for ($i = $dayFrom; $i <= $dayTo; $i++) $series[] = ['day' => $i, 'walkin' => $days[$i]['walkin'] ?? 0, 'home' => $days[$i]['home'] ?? 0];
     out(['packages' => $rows, 'totals' => pkgTotals($cur), 'prev' => pkgTotals($prev), 'orders' => $ord, 'series' => $series, 'from' => $from, 'to' => $to]);
   }
+  if ($path === '/staff/reports/payments' && $m === 'GET') {
+    need($s, 'office');
+    $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? nowms()); $tz = (int)($_GET['tz'] ?? 330);
+    if ($to <= $from || $to - $from > 366 * 86400000) throw bad('Choose a range of up to one year.');
+    $modes = ['cash' => ['n' => 0, 'amount' => 0], 'upi' => ['n' => 0, 'amount' => 0], 'card' => ['n' => 0, 'amount' => 0], 'online' => ['n' => 0, 'amount' => 0], 'other' => ['n' => 0, 'amount' => 0]];
+    $days = []; $list = []; $billed = 0; $paidT = 0; $unpaid = 0; $nOrd = 0;
+    foreach (all('SELECT code, name, amount, paid, pay_mode, created FROM orders WHERE created>=? AND created<? ORDER BY created DESC', [$from, $to]) as $r) {
+      $nOrd++; $billed += (int)$r['amount']; $pd = (int)$r['paid']; $paidT += $pd; $unpaid += max(0, (int)$r['amount'] - $pd);
+      if ($pd < 1) continue;
+      $mk = strtolower((string)$r['pay_mode']); if (!isset($modes[$mk])) $mk = 'other';
+      $modes[$mk]['n']++; $modes[$mk]['amount'] += $pd; $di = (int)floor(((int)$r['created'] + $tz * 60000) / 86400000);
+      if (!isset($days[$di])) $days[$di] = ['day' => $di, 'cash' => 0, 'upi' => 0, 'card' => 0, 'online' => 0, 'other' => 0]; $days[$di][$mk] += $pd;
+      if (count($list) < 1000) $list[] = ['code' => $r['code'], 'name' => $r['name'], 'paid' => $pd, 'mode' => $mk, 'created' => (int)$r['created']];
+    }
+    ksort($days);
+    out(['modes' => $modes, 'days' => array_values($days), 'orders' => $list, 'billed' => $billed, 'collected' => $paidT, 'due' => $unpaid, 'order_count' => $nOrd, 'from' => $from, 'to' => $to]);
+  }
   if ($path !== '/staff/reports/departments' || $m !== 'GET') return;
   need($s, 'office');
   $from = (int)($_GET['from'] ?? 0); $to = (int)($_GET['to'] ?? nowms()); $tz = (int)($_GET['tz'] ?? 330);
