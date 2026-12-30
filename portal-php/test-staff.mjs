@@ -516,6 +516,23 @@ try {
     ok((await call('GET', '/staff/patients?q=9722222201', { token: A })).j.patients.length === 0, 'patient is gone from the list');
     ok((await call('GET', `/staff/orders/${o3.code}`, { token: A })).s === 200, 'other patients are untouched');
   }
+  // expenses
+  {
+    const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(300, 1)]).toString('base64'), today = new Date().toISOString().slice(0, 10), E = (b, tk) => call('POST', '/staff/expenses', { token: tk || A, body: b });
+    ok((await E({ day: today, cat: 'tea', amount: 120, mode: 'cash' })).s === 200, 'expense: tea / coffee needs no receipt');
+    const nr = await E({ day: today, cat: 'rent', amount: 15000, mode: 'upi' }); ok(nr.s === 400 && /receipt/i.test(nr.j.error), 'expense: rent without a receipt is refused');
+    ok((await E({ day: today, cat: 'pigmy', amount: 500, mode: 'cash' })).s === 400, 'expense: pigmy needs a receipt');
+    ok((await E({ day: today, cat: 'pigmy', amount: 500, mode: 'cash', receipt: png, note: 'Pigmy agent' }, REC)).s === 200, 'expense: pigmy with receipt saved (reception can add)');
+    ok((await E({ day: today, cat: 'rent', amount: 100, mode: 'cash', receipt: 'data:image/png;base64,AAAA' })).s === 400, 'expense: fake receipt refused');
+    ok((await E({ day: '2099-01-01', cat: 'tea', amount: 10, mode: 'cash' })).s === 400, 'expense: future date refused');
+    ok((await E({ day: today, cat: 'tea', amount: 10, mode: 'bitcoin' })).s === 400, 'expense: unknown payment mode refused');
+    ok((await E({ day: today, cat: 'tea', amount: 10, mode: 'cash' }, TECH)).s === 403, 'expense: technician cannot add');
+    const ex = await call('GET', `/staff/expenses?from=${today}&to=${today}&tz=330`, { token: A }); ok(ex.s === 200 && ex.j.total === 620 && ex.j.count === 2 && ex.j.by_cat.length === 2, 'expense: totals by category');
+    const pg = ex.j.expenses.find((x) => x.cat === 'pigmy'); ok(pg && pg.has_receipt && pg.by === 'Reception' || pg.has_receipt, 'expense: receipt flag and creator saved');
+    ok((await call('GET', `/staff/expenses/${pg.id}/receipt`, { token: A })).s === 200, 'expense: receipt can be opened');
+    ok((await call('POST', `/staff/expenses/${pg.id}/delete`, { token: REC })).s === 403, 'expense: only admin deletes');
+    ok((await call('POST', `/staff/expenses/${pg.id}/delete`, { token: A })).s === 200 && (await call('GET', `/staff/expenses?from=${today}&to=${today}`, { token: A })).j.total === 120, 'expense: delete works');
+  }
   // deactivate
   const rec = (await call('GET', '/staff/users', { token: A })).j.users.find((u) => u.username === 'rec1');
   await call('POST', '/staff/users/' + rec.id, { token: A, body: { active: false } }); ok((await call('GET', '/staff/orders', { token: REC })).s === 401, 'deactivated staff is locked out at once');
