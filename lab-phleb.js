@@ -182,6 +182,59 @@
         box.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Selfie', 'Phlebotomist', 'Status', 'Marked at', 'GPS location'].map(function (h) { return el('th', { text: h }); }))), el('tbody', null, trs)])));
       }).catch(function (e) { box.textContent = ''; box.appendChild(el('p', { class: 'msg err', text: e.message })); });
     }
-    d.addEventListener('change', load); page.appendChild(el('div', 'row', [fld('Date', d)])); page.appendChild(box); load(); done();
+    d.addEventListener('change', load);
+    var dailyHost = el('div', null, [el('div', 'row', [fld('Date', d)]), box]), insHost = el('div'), tabs = el('div', 'rd-chips'), built = false;
+    function tm(m) { if (m == null) return '-'; var h = Math.floor(m / 60), mm = m % 60; return (h % 12 || 12) + ':' + ('0' + mm).slice(-2) + ' ' + (h < 12 ? 'AM' : 'PM'); }
+    function iso(x) { var z = new Date(x.getTime() - x.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
+    function buildInsights() {
+      built = true;
+      var per = el('select', null, [['m', 'This month'], ['lm', 'Last month'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['c', 'Custom dates']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: x[0] === '30' }); })), f = el('input', { type: 'date' }), t = el('input', { type: 'date' }),
+        late = el('input', { type: 'time', value: '09:00' }), nosun = el('input', { type: 'checkbox' }), out = el('div'), data = null;
+      function range() {
+        var n = new Date(), v = per.value; if (v === 'c') return f.value && t.value ? [f.value, t.value] : null;
+        if (v === 'm') return [iso(new Date(n.getFullYear(), n.getMonth(), 1, 12)), iso(n)]; if (v === 'lm') return [iso(new Date(n.getFullYear(), n.getMonth() - 1, 1, 12)), iso(new Date(n.getFullYear(), n.getMonth(), 0, 12))];
+        var a = new Date(); a.setDate(a.getDate() - (Number(v) - 1)); return [iso(a), iso(n)];
+      }
+      function kpi(cls, l, v, sub) { return el('div', 'rdk ' + cls, [el('div', { class: 'rdk-l', text: l }), el('div', { class: 'rdk-v', text: v }), el('div', { class: 'rdk-s', text: sub || '' })]); }
+      var COL = { P: ['#1f9d6b', 'Present'], T: ['#e0a800', 'Present, late'], L: ['#6a8fd8', 'On leave'], A: ['#d64545', 'Absent'], O: ['#c9d2d2', 'Week off'], '-': ['#eef2f2', 'Before joining'] };
+      function csv() {
+        var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }, rows = [['Phlebotomist', 'Present', 'Late', 'Leave', 'Absent', 'Attendance %', 'Average check-in', 'Earliest', 'Latest', 'Poor GPS days', 'Visits done', 'Visits per present day', 'Current streak']].concat(data.rows.map(function (r) { return [r.name, r.present, r.late, r.leave, r.absent, r.pct == null ? '' : r.pct, tm(r.avg_in), tm(r.earliest), tm(r.latest), r.poor_gps, r.visits, r.visits_per_day == null ? '' : r.visits_per_day, r.streak]; }));
+        var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(function (r) { return r.map(q).join(','); }).join('\r\n')], { type: 'text/csv' })); a.download = 'phlebo-attendance-' + data.from + '-to-' + data.to + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      }
+      function draw() {
+        out.textContent = ''; var D = data, T = D.totals; if (!D.rows.length) { out.appendChild(el('div', { class: 'empty', text: 'No phlebotomists yet.' })); return; }
+        out.appendChild(el('div', 'rdk-row', [kpi('k-rev', 'Team attendance', T.pct == null ? '-' : T.pct + '%', T.present + ' present, ' + T.absent + ' absent'), kpi('k-ord', 'On leave', String(T.leave), 'person-days'), kpi('', 'Late arrivals', String(T.late), 'after ' + tm(D.late_after)), kpi('', 'Average check-in', tm(T.avg_in), 'when they mark attendance'), kpi('', 'Visits completed', String(T.visits), 'in this period')]));
+        var ranked = D.rows.filter(function (r) { return r.pct != null; }).sort(function (a, b) { return a.pct - b.pct; });
+        if (ranked.length > 1) { var w = ranked[0], bst = ranked[ranked.length - 1]; out.appendChild(el('p', { class: 'note', text: 'Best attendance: ' + bst.name + ' (' + bst.pct + '%). Needs attention: ' + w.name + ' (' + w.pct + '%, ' + w.absent + (w.absent === 1 ? ' day' : ' days') + ' absent).' })); }
+        out.appendChild(el('div', 'row', [el('button', { type: 'button', class: 'btn sm ghost', text: 'Download Excel (CSV)', onclick: csv })]));
+        out.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Phlebotomist', 'Present', 'Late', 'Leave', 'Absent', 'Attendance', 'Avg check-in', 'Earliest / latest', 'Poor GPS', 'Visits', 'Per day', 'Streak'].map(function (h, i) { return el('th', { class: i ? 'num' : '', text: h }); }))),
+          el('tbody', null, D.rows.map(function (r) {
+            var bad = r.pct != null && r.pct < 75;
+            return el('tr', null, [el('td', null, [el('b', { text: r.name }), el('div', { class: 'note', text: (r.active ? '' : 'Inactive. ') + r.place })]), el('td', 'num', String(r.present)), el('td', 'num', r.late ? String(r.late) : '-'), el('td', 'num', String(r.leave)), el('td', 'num', r.absent ? el('b', { text: String(r.absent), style: 'color:#b42318' }) : '0'),
+              el('td', 'num', r.pct == null ? '-' : el('b', { text: r.pct + '%', style: 'color:' + (bad ? '#b42318' : '#0d7a52') })), el('td', 'num', tm(r.avg_in)), el('td', 'num', r.earliest == null ? '-' : tm(r.earliest) + ' / ' + tm(r.latest)), el('td', 'num', r.poor_gps ? String(r.poor_gps) : '-'), el('td', 'num', String(r.visits)), el('td', 'num', r.visits_per_day == null ? '-' : String(r.visits_per_day)), el('td', 'num', r.streak + ' d')]);
+          }))])));
+        out.appendChild(el('h3', { class: 'rd-h', text: 'Day-by-day' }));
+        var leg = el('div', 'row', Object.keys(COL).filter(function (k) { return k !== '-'; }).map(function (k) { return el('span', { class: 'note', style: 'display:inline-flex;align-items:center;gap:5px;margin-right:12px' }, [el('i', { style: 'width:12px;height:12px;border-radius:3px;background:' + COL[k][0] }), COL[k][1]]); }));
+        out.appendChild(leg);
+        var g = el('table', { style: 'width:auto;border-collapse:separate;border-spacing:2px;font-size:11px' }), hd = el('tr', null, [el('th', { text: '', style: 'background:none;border:0' })]);
+        D.days.forEach(function (d) { hd.appendChild(el('th', { text: String(Number(d.slice(8))), style: 'font-weight:500;color:#667;min-width:18px;padding:0;text-align:center;background:none;border:0;font-size:10px' })); }); g.appendChild(hd);
+        D.rows.forEach(function (r) { var tr = el('tr', null, [el('td', { text: r.name, style: 'padding:0 8px 0 0;white-space:nowrap;font-weight:600;background:none;border:0' })]); r.grid.forEach(function (c, i) { tr.appendChild(el('td', { class: 'hm', title: r.name + ', ' + D.days[i].split('-').reverse().join('-') + ': ' + COL[c][1], style: 'width:18px;min-width:18px;height:18px;padding:0;border:0;border-radius:3px;background:' + COL[c][0] })); }); g.appendChild(tr); });
+        out.appendChild(el('div', { style: 'overflow-x:auto' }, [g]));
+        out.appendChild(el('p', { class: 'note', text: 'Attendance % = present days divided by present plus absent days. Leave days and week-off days are not counted against anyone. "Poor GPS" means the location accuracy was worse than 100 m.' }));
+      }
+      function load() {
+        f.parentNode.hidden = t.parentNode.hidden = per.value !== 'c'; var b = range(); if (!b) { out.textContent = ''; return; }
+        out.textContent = ''; out.appendChild(el('p', { class: 'note', text: 'Loading...' }));
+        api('GET', '/staff/attendance/insights?from=' + b[0] + '&to=' + b[1] + '&late=' + late.value + (nosun.checked ? '&nosun=1' : '')).then(function (r) { data = r; draw(); }).catch(function (e) { out.textContent = ''; out.appendChild(el('p', { class: 'msg err', text: e.message })); });
+      }
+      [per, f, t, late, nosun].forEach(function (x) { x.addEventListener('change', load); });
+      insHost.appendChild(el('div', 'card', [el('div', 'filters', [fld('Period', per), fld('From', f), fld('To', t), fld('Late after', late), el('label', { class: 'chk', style: 'display:flex;gap:6px;align-items:center' }, [nosun, 'Sundays are week off'])])]));
+      insHost.appendChild(out); load();
+    }
+    var bD = el('button', { type: 'button', class: 'rd-chip on', text: 'Daily' }), bI = el('button', { type: 'button', class: 'rd-chip', text: 'Insights' });
+    bD.onclick = function () { bD.className = 'rd-chip on'; bI.className = 'rd-chip'; dailyHost.hidden = false; insHost.hidden = true; };
+    bI.onclick = function () { bI.className = 'rd-chip on'; bD.className = 'rd-chip'; dailyHost.hidden = true; insHost.hidden = false; if (!built) buildInsights(); };
+    insHost.hidden = true; tabs.appendChild(bD); tabs.appendChild(bI);
+    page.appendChild(tabs); page.appendChild(dailyHost); page.appendChild(insHost); load(); done();
   };
 })();

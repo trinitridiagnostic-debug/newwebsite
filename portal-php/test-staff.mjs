@@ -380,7 +380,10 @@ try {
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   ok((await call('POST', '/staff/phleb/leaves', { token: PH2, body: { from: '2020-01-01', to: '2020-01-02' } })).s === 400, 'past leave refused');
   ok((await call('POST', '/staff/phleb/leaves', { token: PH2, body: { from: today, to: today, reason: 'Fever' } })).s === 201, 'apply for leave');
-    ok((await call('GET', '/staff/phlebs', { token: REC })).j.phlebs.find((x) => x.id === p2).on_leave === true, 'lab sees who is on leave');
+    { const td = new Date(Date.now() + 19800000).toISOString().slice(0, 10), ai = await call('GET', `/staff/attendance/insights?from=${td}&to=${td}&late=09:00`, { token: A }); ok(ai.s === 200 && Array.isArray(ai.j.rows) && ai.j.rows.length >= 2 && ai.j.rows.every((x) => x.grid.length === 1), 'attendance insights: one row per phlebotomist with a day grid');
+    ok(ai.j.rows.find((x) => x.staff_id === p2).leave === 1 || ai.j.rows.find((x) => x.staff_id === p2).grid[0] === 'L', 'attendance insights: leave day counted as leave, not absent');
+    ok((await call('GET', `/staff/attendance/insights?from=2020-01-01&to=${td}`, { token: A })).s === 400 && (await call('GET', `/staff/attendance/insights?from=${td}&to=${td}`, { token: PH1 })).s === 403, 'attendance insights: range limit and role check'); }
+  ok((await call('GET', '/staff/phlebs', { token: REC })).j.phlebs.find((x) => x.id === p2).on_leave === true, 'lab sees who is on leave');
   r = await call('GET', '/staff/leaves', { token: REC }); ok(r.j.leaves.length === 1 && r.j.leaves[0].name === 'Mahesh K', 'lab leave list');
   const lid = (await call('GET', '/staff/phleb/leaves', { token: PH2 })).j.leaves[0].id; ok((await call('POST', `/staff/phleb/leaves/${lid}/cancel`, { token: PH1 })).j.ok && (await call('GET', '/staff/phleb/leaves', { token: PH2 })).j.leaves.length === 1, 'someone else cannot cancel my leave');
   ok((await call('POST', `/staff/phleb/leaves/${lid}/cancel`, { token: PH2 })).j.ok && (await call('GET', '/staff/phleb/leaves', { token: PH2 })).j.leaves.length === 0, 'cancel my leave');

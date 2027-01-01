@@ -228,6 +228,39 @@ function phlebRoutes($path, $m, $s) {
       out(['phlebotomist' => $pv(one('SELECT * FROM staff WHERE id=?', [$x['id']]))]);
     }
   }
+  /* attendance insights: per phlebotomist present / leave / absent, punctuality, GPS quality, visits done, plus a day-by-day grid */
+  if ($path === '/staff/attendance/insights' && $m === 'GET') {
+    need($s, 'attendance'); $from = phDay($_GET['from'] ?? ''); $to = phDay($_GET['to'] ?? ''); $today = phToday(); if ($to > $today) $to = $today;
+    if ($to < $from) throw bad('Choose the dates.'); if ((strtotime($to) - strtotime($from)) > 92 * 86400) throw bad('Choose a range of up to 3 months.');
+    $late = preg_match('/^(\d{1,2}):(\d{2})$/', (string)($_GET['late'] ?? '09:00'), $lm) ? (int)$lm[1] * 60 + (int)$lm[2] : 540; $noSun = !empty($_GET['nosun']);
+    $days = []; for ($d = $from; $d <= $to; $d = phAddDays($d, 1)) $days[] = $d;
+    $att = []; foreach (all('SELECT staff_id, day, at, acc FROM attendance WHERE day>=? AND day<=?', [$from, $to]) as $a) $att[$a['staff_id']][$a['day']] = $a;
+    $lv = []; foreach (all('SELECT staff_id, from_d, to_d FROM leaves WHERE to_d>=? AND from_d<=?', [$from, $to]) as $l) $lv[$l['staff_id']][] = [$l['from_d'], $l['to_d']];
+    $fromMs = (strtotime($from . ' 00:00:00 +0530')) * 1000; $toMs = (strtotime($to . ' 23:59:59 +0530') + 1) * 1000; $vis = [];
+    foreach (all("SELECT ph_id, COUNT(*) AS n FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_status='collected' AND ph_at>=? AND ph_at<? GROUP BY ph_id", [$fromMs, $toMs]) as $v) $vis[$v['ph_id']] = (int)$v['n'];
+    $out = []; $T = ['present' => 0, 'absent' => 0, 'leave' => 0, 'late' => 0, 'mins' => 0, 'n' => 0, 'visits' => 0];
+    foreach (all("SELECT id, name, mobile, taluka, district, joined, active FROM staff WHERE role='phlebotomist' ORDER BY name") as $x) {
+      $id = $x['id']; $has = !empty($att[$id]); if ((int)$x['active'] !== 1 && !$has) continue;
+      $row = ['staff_id' => $id, 'name' => $x['name'], 'place' => trim(($x['taluka'] ?? '') . ' ' . ($x['district'] ?? '')), 'active' => (int)$x['active'] === 1, 'present' => 0, 'leave' => 0, 'absent' => 0, 'late' => 0, 'off' => 0, 'poor_gps' => 0, 'grid' => [], 'visits' => $vis[$id] ?? 0];
+      $mins = []; $streak = 0; $maxAbs = 0; $runAbs = 0; $joined = (string)($x['joined'] ?? '');
+      foreach ($days as $d) {
+        $a = $att[$id][$d] ?? null; $onL = false; foreach ($lv[$id] ?? [] as $r) if ($r[0] <= $d && $r[1] >= $d) $onL = true;
+        if ($joined !== '' && $d < $joined && !$a) { $row['grid'][] = '-'; continue; }
+        if ($a) { $row['present']++; $c = 'P'; $mm = (int)gmdate('G', (int)($a['at'] / 1000) + 19800) * 60 + (int)gmdate('i', (int)($a['at'] / 1000) + 19800); $mins[] = $mm; if ($mm > $late) { $row['late']++; $c = 'T'; } if ($a['acc'] !== null && (float)$a['acc'] > 100) $row['poor_gps']++; $runAbs = 0; $streak++; }
+        elseif ($onL) { $row['leave']++; $c = 'L'; $runAbs = 0; }
+        elseif ($noSun && date('w', strtotime($d)) === '0') { $row['off']++; $c = 'O'; }
+        else { $row['absent']++; $c = 'A'; $runAbs++; $maxAbs = max($maxAbs, $runAbs); $streak = 0; }
+        $row['grid'][] = $c;
+      }
+      $cnt = $row['present'] + $row['absent']; $row['pct'] = $cnt ? (int)round($row['present'] * 100 / $cnt) : null;
+      $row['avg_in'] = $mins ? (int)round(array_sum($mins) / count($mins)) : null; $row['earliest'] = $mins ? min($mins) : null; $row['latest'] = $mins ? max($mins) : null;
+      $row['streak'] = $streak; $row['max_absent_run'] = $maxAbs; $row['visits_per_day'] = $row['present'] ? round($row['visits'] / $row['present'], 1) : null;
+      $T['present'] += $row['present']; $T['absent'] += $row['absent']; $T['leave'] += $row['leave']; $T['late'] += $row['late']; $T['visits'] += $row['visits']; foreach ($mins as $mm) { $T['mins'] += $mm; $T['n']++; }
+      $out[] = $row;
+    }
+    $cnt = $T['present'] + $T['absent'];
+    out(['from' => $from, 'to' => $to, 'days' => $days, 'late_after' => $late, 'rows' => $out, 'totals' => ['present' => $T['present'], 'absent' => $T['absent'], 'leave' => $T['leave'], 'late' => $T['late'], 'visits' => $T['visits'], 'pct' => $cnt ? (int)round($T['present'] * 100 / $cnt) : null, 'avg_in' => $T['n'] ? (int)round($T['mins'] / $T['n']) : null]]);
+  }
   /* attendance sheet for the lab (selfie + GPS the phlebotomists sent) */
   if ($path === '/staff/attendance' && $m === 'GET') {
     need($s, 'attendance'); $day = phDay($_GET['day'] ?? phToday()); $rows = [];
