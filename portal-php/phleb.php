@@ -72,7 +72,7 @@ function phlebRoutes($path, $m, $s) {
     }
     if ($path === '/staff/phleb/orders' && $m === 'GET') {
       $scope = isset($_GET['scope']) ? $_GET['scope'] : 'mine';
-      if ($scope === 'pool') $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND status='booked' AND (ph_id IS NULL OR ph_id='') ORDER BY COALESCE(slot_at, created) ASC LIMIT 100");
+      if ($scope === 'pool') $rows = []; elseif ($scope === 'pool_off') $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND status='booked' AND (ph_id IS NULL OR ph_id='') ORDER BY COALESCE(slot_at, created) ASC LIMIT 100");
       elseif ($scope === 'served') $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_id=? AND ph_status='collected' ORDER BY ph_at DESC LIMIT 100", [$me]);
       else $rows = all("SELECT * FROM orders WHERE kind='home' AND parent_code IS NULL AND ph_id=? AND ph_status IN ('assigned','accepted','started') ORDER BY COALESCE(slot_at, created) ASC LIMIT 100", [$me]);
       out(['orders' => array_map('phView', $rows)]);
@@ -107,6 +107,7 @@ function phlebRoutes($path, $m, $s) {
       if (!$o) throw new HttpErr(404, 'Visit not found.');
       $now = nowms();
       if ($act === 'pick') {
+        throw new HttpErr(403, 'Visits are assigned by the lab. You cannot pick orders.');
         if ($o['status'] !== 'booked') throw bad('This visit is already done.');
         if (phOnLeave($me, phToday())) throw bad('You are on leave today.');
         $n = q("UPDATE orders SET ph_id=?, ph_status='accepted', ph_at=? WHERE id=? AND (ph_id IS NULL OR ph_id='')", [$me, $now, $o['id']])->rowCount();

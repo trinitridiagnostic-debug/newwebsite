@@ -234,12 +234,11 @@ try {
   ok(r.s === 201 && r.j.order.addr === 'Nandishwar Nagar, Gadag' && r.j.order.slot_at === slot && r.j.order.kind === 'home', 'home order keeps address and visit time'); const hc = r.j.order.code, hpin = r.j.pin;
   ok((await call('GET', '/staff/phleb/home', { token: TECH })).s === 403 && (await call('GET', '/staff/orders', { token: PH1 })).s === 403, 'roles are separated both ways');
   r = await call('GET', '/staff/dashboard?since=0', { token: REC }); ok(r.j.visits.unassigned === 1, 'dashboard counts unassigned visits');
-  r = await call('GET', '/staff/phleb/orders?scope=pool', { token: PH1 }); ok(r.j.orders.length === 1 && r.j.orders[0].code === hc && r.j.orders[0].fasting === true && r.j.orders[0].due === 250, 'pool shows the visit with fasting flag and amount to collect');
   ok((await call('POST', `/staff/orders/${hc}/assign`, { token: TECH, body: { phleb: 'x' } })).s === 400, 'technician can assign (bad phlebotomist is refused)');
   const phl = (await call('GET', '/staff/phlebs', { token: REC })).j.phlebs; ok(phl.length === 2, 'lab lists phlebotomists');
   const p1 = phl.find((x) => x.username === 'ph1').id, p2 = phl.find((x) => x.username === 'ph2').id;
   ok((await call('POST', `/staff/orders/${hc}/assign`, { token: REC, body: { phleb: p1 } })).j.order.ph_status === 'assigned', 'lab assigns the visit');
-  r = await call('GET', '/staff/phleb/orders?scope=mine', { token: PH1 }); ok(r.j.orders.length === 1 && r.j.orders[0].ph_status === 'assigned', 'assignee sees it');
+  r = await call('GET', '/staff/phleb/orders?scope=mine', { token: PH1 }); ok(r.j.orders.length === 1 && r.j.orders[0].ph_status === 'assigned' && r.j.orders[0].fasting === true && r.j.orders[0].due === 250, 'assignee sees it with fasting flag and amount to collect');
   ok((await call('GET', '/staff/phleb/orders?scope=mine', { token: PH2 })).j.orders.length === 0 && (await call('POST', `/staff/phleb/orders/${hc}/start`, { token: PH2 })).s === 403, 'others cannot touch it');
   ok((await call('POST', `/staff/phleb/orders/${hc}/accept`, { token: PH1 })).j.order.ph_status === 'accepted', 'accept');
   ok((await call('POST', `/staff/phleb/orders/${hc}/start`, { token: PH1 })).j.order.ph_status === 'started', 'start');
@@ -319,10 +318,10 @@ try {
     ok((await call('POST', `/staff/orders/${hc}/verifysample`, { token: TECH })).j.verified === true, 'technician verifies the sample');
     ok((await call('GET', `/staff/orders/${hc}/vials`, { token: REC })).j.verified_at > 0, 'verification recorded'); }
   { const far = await call('POST', '/staff/orders', { token: REC, body: { name: 'Far Away', mobile: '9811111119', kind: 'home', address: 'Ron', slot: Date.now() + 5 * 3600000, tests: [{ name: 'CBC', price: 300 }] } }); const fc = far.j.order.code;
-    ok((await call('POST', `/staff/phleb/orders/${fc}/pick`, { token: PH2 })).s === 200, 'phlebotomist picks a visit 5 hours away');
+    await call('POST', `/staff/orders/${fc}/assign`, { token: REC, body: { phleb: p2 } }); ok((await call('POST', `/staff/phleb/orders/${fc}/accept`, { token: PH2 })).s === 200, 'phlebotomist accepts an assigned visit 5 hours away');
     ok((await call('POST', `/staff/phleb/orders/${fc}/start`, { token: PH2 })).s === 400, 'cannot start more than 3 hours before the visit');
     const near = await call('POST', '/staff/orders', { token: REC, body: { name: 'Near By', mobile: '9811111118', kind: 'home', address: 'Ron', slot: Date.now() + 2 * 3600000, tests: [{ name: 'CBC', price: 300 }] } }); const nc = near.j.order.code;
-    await call('POST', `/staff/phleb/orders/${nc}/pick`, { token: PH2 }); ok((await call('POST', `/staff/phleb/orders/${nc}/start`, { token: PH2 })).s === 200, 'can start within 3 hours of the visit'); }
+    await call('POST', `/staff/orders/${nc}/assign`, { token: REC, body: { phleb: p2 } }); await call('POST', `/staff/phleb/orders/${nc}/accept`, { token: PH2 }); ok((await call('POST', `/staff/phleb/orders/${nc}/start`, { token: PH2 })).s === 200, 'can start within 3 hours of the visit'); }
   ok((await call('GET', `/staff/orders/${hc}`, { token: REC })).j.order.status === 'collected', 'lab sees collected');
   ok((await call('GET', '/staff/phleb/orders?scope=served', { token: PH1 })).j.orders.length === 2 && (await call('GET', '/staff/phleb/home', { token: PH1 })).j.served === 2, 'served list and count');
   ok((await call('POST', `/staff/phleb/orders/${hc}/release`, { token: PH1 })).s === 400, 'a finished visit cannot be released');
@@ -373,15 +372,15 @@ try {
   ok((await call('POST', '/staff/login', { body: { username: 'ravi.g', password: 'NewPass#2026' } })).s !== 200, 'inactive cannot log in');
   ok((await call('POST', `/staff/phlebotomists/${rid}/delete`, { token: A })).s === 200 && (await call('GET', '/staff/phlebotomists', { token: A })).j.phlebotomists.length === 2, 'delete');
   r = await call('POST', '/staff/orders', { token: REC, body: { name: 'Vaishak B', mobile: '9822222222', kind: 'home', address: 'Betageri', slot: slot + 7200000, tests: [{ name: 'CBC', price: 300 }] } }); const hc2 = r.j.order.code;
-  ok((await call('POST', `/staff/phleb/orders/${hc2}/pick`, { token: PH2 })).j.order.ph_status === 'accepted', 'pick from pool');
-  ok((await call('POST', `/staff/phleb/orders/${hc2}/pick`, { token: PH1 })).s === 400, 'a picked visit cannot be picked again');
+  ok((await call('POST', `/staff/phleb/orders/${hc2}/pick`, { token: PH2 })).s === 403, 'phlebotomists can no longer pick orders');
+  ok((await call('GET', '/staff/phleb/orders?scope=pool', { token: PH2 })).j.orders.length === 0, 'phlebotomist sees no open pool');
+  await call('POST', `/staff/orders/${hc2}/assign`, { token: REC, body: { phleb: p2 } }); ok((await call('POST', `/staff/phleb/orders/${hc2}/accept`, { token: PH2 })).j.order.ph_status === 'accepted', 'accept assigned visit');
   ok((await call('POST', `/staff/orders/${hc2}/status`, { token: REC, body: { status: 'collected' } })).s === 400 && (await call('POST', `/staff/orders/${hc2}/status`, { token: TECH, body: { status: 'processing' } })).s === 400, 'lab cannot mark a home visit collected or in progress before the phlebotomist does');
   ok((await call('POST', `/staff/phleb/orders/${hc2}/release`, { token: PH2 })).j.order.ph_id === null, 'release puts it back in the pool');
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   ok((await call('POST', '/staff/phleb/leaves', { token: PH2, body: { from: '2020-01-01', to: '2020-01-02' } })).s === 400, 'past leave refused');
   ok((await call('POST', '/staff/phleb/leaves', { token: PH2, body: { from: today, to: today, reason: 'Fever' } })).s === 201, 'apply for leave');
-  ok((await call('POST', `/staff/phleb/orders/${hc2}/pick`, { token: PH2 })).s === 400, 'cannot pick while on leave');
-  ok((await call('GET', '/staff/phlebs', { token: REC })).j.phlebs.find((x) => x.id === p2).on_leave === true, 'lab sees who is on leave');
+    ok((await call('GET', '/staff/phlebs', { token: REC })).j.phlebs.find((x) => x.id === p2).on_leave === true, 'lab sees who is on leave');
   r = await call('GET', '/staff/leaves', { token: REC }); ok(r.j.leaves.length === 1 && r.j.leaves[0].name === 'Mahesh K', 'lab leave list');
   const lid = (await call('GET', '/staff/phleb/leaves', { token: PH2 })).j.leaves[0].id; ok((await call('POST', `/staff/phleb/leaves/${lid}/cancel`, { token: PH1 })).j.ok && (await call('GET', '/staff/phleb/leaves', { token: PH2 })).j.leaves.length === 1, 'someone else cannot cancel my leave');
   ok((await call('POST', `/staff/phleb/leaves/${lid}/cancel`, { token: PH2 })).j.ok && (await call('GET', '/staff/phleb/leaves', { token: PH2 })).j.leaves.length === 0, 'cancel my leave');
