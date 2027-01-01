@@ -29,10 +29,10 @@
 
     var q = el('input', { type: 'search', placeholder: 'Search tests or packages (e.g. thyroid, CBC, HbA1c)', autocomplete: 'off' }), sugg = el('div', 'sugg', null); sugg.hidden = true;
     q.addEventListener('input', function () {
-      var r = L.search(q.value); sugg.textContent = ''; sugg.hidden = !r.length;
-      r.forEach(function (t) { sugg.appendChild(el('button', { type: 'button', onclick: function () { addItem(t); } }, [el('span', { class: 'nw-sg' }, [window.TVIAL && TVIAL.node(t.name, 24), (t.pkg ? '[Package] ' : '') + t.name]), el('span', { text: inr(t.price) })])); });
+      var r = srch(q.value); sugg.textContent = ''; sugg.hidden = !r.length;
+      r.forEach(function (t) { sugg.appendChild(el('button', { type: 'button', onclick: function () { addItem(t); } }, [el('span', { class: 'nw-sg' }, [window.TVIAL && TVIAL.node(t.name, 24), (t.pkg ? '[Package] ' : '') + t.name + (t.short ? ' (' + t.short + ')' : '')]), t.l2l ? el('span', { class: 'l2l-pr' }, [el('b', { text: 'L2L ' + inr(t.price) }), el('s', { text: 'MRP ' + inr(t.mrp) })]) : el('span', { text: inr(t.price) })])); });
     });
-    function addItem(t) { if (items.some(function (x) { return x.key === t.key && x.name === t.name; })) { toast('Already added'); return; } items.push({ key: t.key, name: t.name, price: t.price }); q.value = ''; sugg.hidden = true; q.focus(); autoDisc(); draw(); }
+    function addItem(t) { if (items.some(function (x) { return x.key === t.key && x.name === t.name; })) { toast('Already added'); return; } items.push({ key: t.key, name: t.name, price: t.price, base: t.l2l ? t.mrp : t.price, l2l: !!t.l2l, custom: !t.key }); q.value = ''; sugg.hidden = true; q.focus(); autoDisc(); draw(); }
     var chips = el('div', 'pkchips'); L.packages.forEach(function (p) { chips.appendChild(el('button', { type: 'button', text: p.name + ' ' + inr(p.price), onclick: function () { addItem(p); } })); });
 
     var cn = el('input', { placeholder: 'Test not in the list, e.g. CBC' }), cp = el('input', { type: 'number', min: 0, placeholder: 'Price' });
@@ -40,6 +40,17 @@
     var tbody = el('tbody'), sum = el('div', 'sum');
     var disc = el('input', { type: 'number', min: 0, value: 0 }), paid = el('input', { type: 'number', min: 0, value: 0 }), mode = el('select', null, opts([['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']], 'cash'));
     var memBtn = btn('Apply member discount', 'ghost', function () { discTouched = false; autoDisc(true); draw(); }); memBtn.hidden = true;
+    function isL2L() { return typeof otype !== 'undefined' && otype && otype.value === 'L2L'; }
+    function srch(x) { return isL2L() ? L.searchL2L(x) : L.search(x); }
+    /* switching the order type re-prices what is already added: L2L rate for L2L, MRP otherwise */
+    function reprice() {
+      var miss = 0;
+      items.forEach(function (it) {
+        if (isL2L()) { if (it.l2l) return; var r = L.l2lFor(it.name); if (r) { it.base = it.price; it.price = r.price; it.l2l = true; it.key = it.key; } else if (!it.custom) miss++; }
+        else if (it.l2l) { var c = (L.catalog || []).filter(function (x) { return x.name === it.name; })[0]; it.price = c ? c.price : (it.base || it.price); it.l2l = false; }
+      });
+      if (miss) toast(miss + ' test' + (miss > 1 ? 's have' : ' has') + ' no L2L rate. Check the price.'); autoDisc(true); draw();
+    }
     function subtotal() { return items.reduce(function (a, i) { return a + num(i.price); }, 0); }
     function autoDisc(force) { if (pct && (force || !discTouched)) disc.value = Math.round(subtotal() * pct / 100); if (!pct && !discTouched) disc.value = 0; }
     disc.addEventListener('input', function () { discTouched = true; draw(); });
@@ -49,7 +60,7 @@
       tbody.textContent = '';
       items.forEach(function (it, i) {
         var pr = el('input', { type: 'number', min: 0, value: it.price, style: 'width:100px', 'aria-label': 'Price' }); pr.addEventListener('input', function () { it.price = Math.max(0, num(pr.value)); autoDisc(); sumDraw(); });
-        tbody.appendChild(el('tr', 'nw-row', [el('td', null, [window.TVIAL && TVIAL.node(it.name, 30), ' ' + it.name, L.incNode(it)]), el('td', 'num', pr), el('td', 'num', el('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + it.name, text: '×', onclick: function () { items.splice(i, 1); autoDisc(); draw(); } }))]));
+        tbody.appendChild(el('tr', 'nw-row', [el('td', null, [window.TVIAL && TVIAL.node(it.name, 30), ' ' + it.name, it.l2l ? el('span', { class: 'l2l-tag', text: 'L2L rate' }) : (isL2L() && !it.custom ? el('span', { class: 'l2l-tag warn', text: 'No L2L rate, check price' }) : null), L.incNode(it)]), el('td', 'num', pr), el('td', 'num', el('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + it.name, text: '×', onclick: function () { items.splice(i, 1); autoDisc(); draw(); } }))]));
       });
       if (!items.length) tbody.appendChild(el('tr', null, el('td', { colspan: 3, class: 'empty', text: 'No tests added yet.' })));
       memBtn.hidden = !pct || !items.length; memBtn.textContent = 'Apply ' + pct + '% member discount'; sumDraw();
@@ -76,8 +87,8 @@
       notes.value = ('Website booking #' + pre.id + (pre.date ? ', ' + pre.date : '') + (pre.slot ? ' ' + pre.slot : '') + (pre.address ? ', ' + pre.address : '') + (pre.note ? ', ' + pre.note : '')).slice(0, 480);
       var left = [];
       String(pre.tests || '').split(/\s*,\s*|\n/).forEach(function (s) {
-        s = s.trim(); if (!s) return; var hit = L.search(s).filter(function (t) { return t.name.toLowerCase() === s.toLowerCase(); })[0];
-        if (hit) { if (!items.some(function (x) { return x.key === hit.key && x.name === hit.name; })) items.push({ key: hit.key, name: hit.name, price: hit.price }); } else left.push(s);
+        s = s.trim(); if (!s) return; var hit = srch(s).filter(function (t) { return t.name.toLowerCase() === s.toLowerCase(); })[0];
+        if (hit) { if (!items.some(function (x) { return x.key === hit.key && x.name === hit.name; })) items.push({ key: hit.key, name: hit.name, price: hit.price, base: hit.l2l ? hit.mrp : hit.price, l2l: !!hit.l2l }); } else left.push(s);
       });
       page.appendChild(el('div', 'card', [el('h2', { text: 'From website booking #' + pre.id }),
         el('p', { class: 'note', text: 'Check the details below, add or change tests, then create the order. The booking is marked done automatically.' + (left.length ? ' Not matched to the price list, add them yourself: ' + left.join(', ') + '.' : '') })]));
@@ -85,7 +96,8 @@
     }
     var otype = el('select', null, opts(L.ORDER_TYPES.map(function (x) { return [x, x]; }), 'TDC'));
     var labP = L.l2lPick(''), labF = fld('Select lab', labP.node); labF.hidden = true;
-    otype.addEventListener('change', function () { labF.hidden = otype.value !== 'L2L'; if (otype.value === 'L2L') labP.focus(); });
+    otype.addEventListener('change', function () { labF.hidden = otype.value !== 'L2L'; chips.hidden = otype.value === 'L2L'; if (chips.previousSibling) chips.previousSibling.hidden = otype.value === 'L2L'; q.placeholder = otype.value === 'L2L' ? 'Search L2L tests (name or short name)' : 'Search tests or packages (e.g. thyroid, CBC, HbA1c)'; q.value = ''; sugg.hidden = true;
+      if (otype.value === 'L2L') { L.loadL2lRates().then(function () { if (!L.l2lRates.length) toast('No L2L rate list yet. Import it on the L2L labs page.'); reprice(); labP.focus(); }).catch(function (e) { toast(e.message); }); } else reprice(); });
     page.appendChild(el('div', 'card nw', [el('div', 'form2', [fld('Order type', otype), labF])]));
     page.appendChild(el('div', 'card nw nw1', [el('h2', 'nw-h', [el('span', 'nw-n', '1'), ' Patient']), el('div', 'form2', [fld('Mobile number', mobile), fld('Patient name', name), fld('Age', ageF.node), fld('Sex', sex), fld('Referred by', docp.node), fld('Collection', kind), (function () { var a = fld('Home collection address', addr, 'full'), t = fld('Visit date and time', vtime, 'full'), pf = fld('Assign to phlebotomist', phsel, 'full'); pf.hidden = true; function sh() { a.hidden = t.hidden = kind.value !== 'home'; pf.hidden = kind.value !== 'home' || !can('assign') || phsel.options.length < 2; } kind.addEventListener('change', sh); sh(); L.homeFields = sh; if (can('assign')) api('GET', '/staff/phlebs').then(function (d) { (d.phlebs || []).forEach(function (p) { phsel.appendChild(el('option', { value: p.id, text: p.name })); }); sh(); }).catch(function () { }); return el('div', 'full', [a, t, pf]); })(), fld('Notes', notes, 'full'), info])]));
     page.appendChild(el('div', 'card nw nw2', [el('h2', 'nw-h', [el('span', 'nw-n', '2'), ' Tests']), fld('Add test or package', q), sugg, el('p', { class: 'upd', text: 'Quick packages:' }), chips, custom,

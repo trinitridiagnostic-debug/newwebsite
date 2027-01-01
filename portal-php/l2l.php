@@ -23,6 +23,26 @@ function l2lPick($b, $type, $cur = null) {
   return [$r['code'], $r['name']];
 }
 function l2lRoutes($path, $m, $s) {
+  if ($path === '/staff/l2l-prices' && $m === 'GET') {
+    if (!(staff_can($s, 'new_order') || staff_can($s, 'view') || staff_can($s, 'office'))) throw new HttpErr(403, 'Your role does not allow this.');
+    $rows = all('SELECT tkey, name, sname, mrp, price, updated FROM l2l_prices ORDER BY name'); $u = 0; foreach ($rows as $r) $u = max($u, (int)$r['updated']);
+    out(['count' => count($rows), 'updated' => $u, 'rows' => array_map(function ($r) { return ['key' => $r['tkey'], 'name' => $r['name'], 'short' => (string)$r['sname'], 'mrp' => (int)$r['mrp'], 'price' => (int)$r['price']]; }, $rows)]);
+  }
+  if ($path === '/staff/l2l-prices' && $m === 'POST') {
+    need($s, 'office'); $b = body(3000000); $rows = is_array($b['rows'] ?? null) ? $b['rows'] : []; if (!$rows) throw bad('No rates found in the file.');
+    if (count($rows) > 3000) throw bad('Too many rows (3000 max).');
+    $clean = []; $now = nowms();
+    foreach ($rows as $r) {
+      if (!is_array($r)) continue; $n = clean(field($r, 'name'), 200); $p = (int)round((float)field($r, 'price')); $mrp = max(0, min(1000000, (int)round((float)field($r, 'mrp')))); $sh = clean(field($r, 'short'), 30);
+      if ($n === '' || $p < 1 || $p > 1000000) continue;
+      $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($n)), '-'); $k = 'L:' . substr($slug, 0, 50); $i = 2; while (isset($clean[$k])) $k = 'L:' . substr($slug, 0, 46) . '-' . $i++;
+      $clean[$k] = [$n, $sh, $mrp, $p];
+    }
+    if (!$clean) throw bad('No valid rows (each needs a test name and an L2L rate above 0).');
+    q('DELETE FROM l2l_prices');
+    foreach ($clean as $k => $v) q('INSERT INTO l2l_prices (tkey, name, sname, mrp, price, updated) VALUES (?,?,?,?,?,?)', [$k, $v[0], $v[1], $v[2], $v[3], $now]);
+    out(['saved' => count($clean)]);
+  }
   if (strpos($path, '/staff/l2l-labs') !== 0) return;
   if ($path === '/staff/l2l-labs' && $m === 'GET') {
     if (!(staff_can($s, 'new_order') || staff_can($s, 'view') || staff_can($s, 'office'))) throw new HttpErr(403, 'Your role does not allow this.');

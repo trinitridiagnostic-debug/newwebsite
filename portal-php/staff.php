@@ -321,7 +321,7 @@ function staff($path, $m) {
   if (strpos($path, '/staff/refdoctors') === 0) { require_once __DIR__ . '/refdoc.php'; refDocRoutes($path, $m, $s); }
   if (strpos($path, '/staff/reports/') === 0) { require_once __DIR__ . '/deptreport.php'; deptRoutes($path, $m, $s); require_once __DIR__ . '/dailyreport.php'; dailyRoutes($path, $m, $s); }
   if (strpos($path, '/staff/expenses') === 0) { require_once __DIR__ . '/expense.php'; expRoutes($path, $m, $s); }
-  if (strpos($path, '/staff/l2l-labs') === 0) { require_once __DIR__ . '/l2l.php'; l2lRoutes($path, $m, $s); }
+  if (strpos($path, '/staff/l2l-labs') === 0 || strpos($path, '/staff/l2l-prices') === 0) { require_once __DIR__ . '/l2l.php'; l2lRoutes($path, $m, $s); }
   if ($path === '/staff/screening' && $m === 'GET') { require_once __DIR__ . '/screening.php'; scrStaff($s); }
   require_once __DIR__ . '/phleb.php'; phlebRoutes($path, $m, $s);
   if ($path === '/staff/catalog' && $m === 'GET') { need($s, 'catalog'); out(['catalog' => catalogRead()]); }

@@ -102,6 +102,19 @@
   /* tests included in a booked package (by key, else by package name); null when it is a single test */
   LAB.incOf = function (t) { for (var i = 0; i < PKGS.length; i++) { if ((t.key && PKGS[i].key === t.key) || PKGS[i].name === (t.name || t)) return PKGS[i].inc.length ? PKGS[i].inc : null; } return null; };
   LAB.incNode = function (t) { var a = LAB.incOf(t); return a ? el('div', 'pkinc', [el('b', { text: 'Includes: ' }), a.join(' \u00b7 ')]) : null; };
+  /* L2L partner rate list: used instead of the MRP when the order type is L2L */
+  function nrm(x) { return String(x || '').toLowerCase().replace(/&/g, ' and ').replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(test|tests|profile|estimation|serum|blood|level|levels)\b/g, ' ').replace(/\s+/g, ' ').trim(); }
+  LAB.l2lRates = []; LAB.l2lByName = {}; LAB.l2lLoaded = false;
+  LAB.loadL2lRates = function (force) {
+    if (LAB.l2lLoaded && !force) return Promise.resolve(LAB.l2lRates);
+    return api('GET', '/staff/l2l-prices').then(function (r) { LAB.l2lRates = r.rows.map(function (x) { return { key: x.key, name: x.name, price: x.price, mrp: x.mrp, short: x.short, l2l: true }; }); LAB.l2lByName = {}; LAB.l2lRates.forEach(function (x) { var k = nrm(x.name); if (k && !LAB.l2lByName[k]) LAB.l2lByName[k] = x; }); LAB.l2lLoaded = true; return LAB.l2lRates; });
+  };
+  LAB.l2lFor = function (name) { return LAB.l2lByName[nrm(name)] || null; };
+  LAB.searchL2L = function (q) {
+    var terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean), out = []; if (!terms.length) return out;
+    for (var i = 0; i < LAB.l2lRates.length && out.length < 40; i++) { var t = LAB.l2lRates[i], hay = (t.name + ' ' + (t.short || '')).toLowerCase(); if (terms.every(function (w) { return hay.indexOf(w) >= 0; })) out.push(t); }
+    return out;
+  };
   LAB.search = function (q) {
     var terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); if (!terms.length) return [];
     var out = [];

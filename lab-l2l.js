@@ -56,6 +56,27 @@
     q.addEventListener('input', draw);
     list.appendChild(el('div', 'row', [el('h2', { text: 'L2L labs' }), btn('Add a lab', '', function () { labForm(null, load); })])); list.appendChild(q); list.appendChild(sum);
     list.appendChild(el('div', { class: 'tbl-wrap' }, [el('table', 'tbl', [el('thead', null, [el('tr', null, ['Code', 'Lab', 'Phone', 'Key person', 'Payment', ''].map(function (h) { return el('th', { text: h }); }))]), tb])]));
-    page.appendChild(up); page.appendChild(list); load().then(function () { done(); }).catch(function (e) { L.fail ? L.fail(page, e) : toast(e.message); done(); });
+    /* L2L rate list (MRP vs L2L rate) */
+    var rc = el('div', 'card'), rfile = el('input', { type: 'file', accept: '.xlsx,.xls,.csv' }), rms = el('div'), rinfo = el('p', 'note'), rparsed = [];
+    rc.appendChild(el('h2', { text: 'L2L rate list' })); rc.appendChild(el('p', { class: 'note', text: 'Choose your price sheet (columns: Item Name, Short Name, MRP, L2L). When the order type is L2L, New order shows these L2L rates instead of the MRP. Uploading again replaces the whole rate list.' }));
+    rc.appendChild(rinfo); rc.appendChild(el('div', 'row', [rfile])); rc.appendChild(rms);
+    function rateInfo() { L.loadL2lRates(true).then(function (r) { rinfo.textContent = r.length ? r.length + ' tests have an L2L rate.' : 'No L2L rate list yet.'; }).catch(function () { }); }
+    rfile.addEventListener('change', function () {
+      var f = rfile.files && rfile.files[0]; rms.textContent = ''; rparsed = []; if (!f) return; if (!window.XLSX) return say(rms, 'The Excel reader did not load. Reload the page (Ctrl+F5).', 'err');
+      var rd = new FileReader(); rd.onload = function () {
+        try {
+          var wb = XLSX.read(rd.result, { type: 'array' }), all = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true }), hi = -1;
+          for (var i = 0; i < Math.min(all.length, 10); i++) if (all[i].some(function (c) { return /^l2l/.test(norm(c)); }) && all[i].some(function (c) { return /item|test|name/.test(norm(c)); })) { hi = i; break; }
+          if (hi < 0) return say(rms, 'Could not find the heading row. The sheet needs "Item Name" and "L2L" columns.', 'err');
+          var h = all[hi].map(norm), ni = h.findIndex(function (x) { return /item name|test name|^name$/.test(x) || /item|test/.test(x) && !/short|code/.test(x); }), si = h.findIndex(function (x) { return /short/.test(x); }), mi = h.findIndex(function (x) { return /mrp/.test(x); }), li = h.findIndex(function (x) { return /^l2l/.test(x); });
+          all.slice(hi + 1).forEach(function (r) { var n = String(r[ni] || '').trim(), p = Math.round(Number(String(r[li]).replace(/[^0-9.]/g, ''))), m = Math.round(Number(String(r[mi]).replace(/[^0-9.]/g, ''))); if (n && p > 0) rparsed.push({ name: n, short: si >= 0 ? String(r[si] || '').trim() : '', mrp: m > 0 ? m : 0, price: p }); });
+          if (!rparsed.length) return say(rms, 'No rows with a test name and an L2L rate were found.', 'err');
+          rms.appendChild(el('p', { class: 'note', text: rparsed.length + ' tests found. Example: ' + rparsed[0].name + ', MRP \u20b9' + rparsed[0].mrp + ', L2L \u20b9' + rparsed[0].price + '.' }));
+          rms.appendChild(el('button', { type: 'button', class: 'btn', text: 'Save L2L rates', onclick: function (ev) { var b = ev.target; b.disabled = true; api('POST', '/staff/l2l-prices', { rows: rparsed }).then(function (r) { rms.textContent = ''; say(rms, 'Saved ' + r.saved + ' L2L rates.', 'ok'); rfile.value = ''; rateInfo(); }).catch(function (e) { b.disabled = false; say(rms, e.message, 'err'); }); } }));
+        } catch (e) { say(rms, 'Could not read that file.', 'err'); }
+      }; rd.readAsArrayBuffer(f);
+    });
+    rateInfo();
+    page.appendChild(rc); page.appendChild(up); page.appendChild(list); load().then(function () { done(); }).catch(function (e) { L.fail ? L.fail(page, e) : toast(e.message); done(); });
   };
 })();

@@ -535,6 +535,14 @@ try {
     ok((await call('POST', `/staff/expenses/${pg.id}/delete`, { token: REC })).s === 403, 'expense: only admin deletes');
     ok((await call('POST', `/staff/expenses/${pg.id}/delete`, { token: A })).s === 200 && (await call('GET', `/staff/expenses?from=${today}&to=${today}`, { token: A })).j.total === 120, 'expense: delete works');
   }
+  // L2L rate list
+  {
+    const rows = [{ name: 'CBC Test', short: 'CBC', mrp: 350, price: 150 }, { name: 'Lipid Profile', short: 'LP', mrp: 900, price: 400 }, { name: 'CBC test', mrp: 1, price: 1 }, { name: 'Bad one', mrp: 100, price: 0 }];
+    ok((await call('POST', '/staff/l2l-prices', { token: REC, body: { rows } })).s === 403, 'l2l rates: only admin can import');
+    const up = await call('POST', '/staff/l2l-prices', { token: A, body: { rows } }); ok(up.s === 200 && up.j.saved === 3, 'l2l rates: import saves valid rows (same name twice keeps both keys)');
+    const gp = await call('GET', '/staff/l2l-prices', { token: REC }); ok(gp.s === 200 && gp.j.count === 3 && gp.j.rows.every((x) => x.key.startsWith('L:') && x.price > 0) && gp.j.rows.find((x) => x.name === 'Lipid Profile').mrp === 900, 'l2l rates: reception can read rates with MRP');
+    const up2 = await call('POST', '/staff/l2l-prices', { token: A, body: { rows: [rows[1]] } }); ok(up2.j.saved === 1 && (await call('GET', '/staff/l2l-prices', { token: A })).j.count === 1, 'l2l rates: re-import replaces the list');
+  }
   // deactivate
   const rec = (await call('GET', '/staff/users', { token: A })).j.users.find((u) => u.username === 'rec1');
   await call('POST', '/staff/users/' + rec.id, { token: A, body: { active: false } }); ok((await call('GET', '/staff/orders', { token: REC })).s === 401, 'deactivated staff is locked out at once');

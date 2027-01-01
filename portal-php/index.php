@@ -90,7 +90,7 @@ function db() {
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
   $mysql = strpos($dsn, 'mysql') === 0;
   if (!$mysql) $pdo->exec('PRAGMA busy_timeout=5000');
-  $mark = $dir . '/.schema-v39';
+  $mark = $dir . '/.schema-v40';
   if (!is_file($mark)) { migrate($pdo, $mysql); @file_put_contents($mark, '5'); }
   return $pdo;
 }
@@ -128,6 +128,7 @@ function migrate($pdo, $mysql) {
   $sql[] = "CREATE TABLE IF NOT EXISTS availability (id $ai, staff_id VARCHAR(32) NOT NULL, day VARCHAR(10) NOT NULL, avail INT NOT NULL, slots VARCHAR(80) NOT NULL, updated BIGINT NOT NULL, UNIQUE (staff_id, day))$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS leads (id VARCHAR(16) PRIMARY KEY, name VARCHAR(80) NOT NULL, mobile VARCHAR(12) NOT NULL, email VARCHAR(120) NULL, city VARCHAR(60) NULL, source VARCHAR(20) NOT NULL, campaign VARCHAR(80) NULL, interest VARCHAR(160) NULL, status VARCHAR(20) NOT NULL, assigned_to VARCHAR(32) NULL, created_by VARCHAR(32) NULL, created BIGINT NOT NULL, updated BIGINT NOT NULL, next_follow BIGINT NULL, order_code VARCHAR(30) NULL, ext_id VARCHAR(70) NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS expenses (id $ai, day VARCHAR(10) NOT NULL, cat VARCHAR(20) NOT NULL, amount BIGINT NOT NULL, mode VARCHAR(10) NOT NULL, note VARCHAR(200) NULL, receipt VARCHAR(40) NULL, by_name VARCHAR(60) NULL, created BIGINT NOT NULL)$tail";
+  $sql[] = "CREATE TABLE IF NOT EXISTS l2l_prices (tkey VARCHAR(60) PRIMARY KEY, name VARCHAR(200) NOT NULL, sname VARCHAR(30) NULL, mrp BIGINT NOT NULL DEFAULT 0, price BIGINT NOT NULL, updated BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS l2l_labs (code VARCHAR(30) PRIMARY KEY, name VARCHAR(200) NOT NULL, place VARCHAR(60) NULL, pincode VARCHAR(10) NULL, phone VARCHAR(40) NULL, key_person VARCHAR(80) NULL, pay_mode VARCHAR(10) NULL, active TINYINT NOT NULL DEFAULT 1, created BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS ref_payouts (id VARCHAR(16) PRIMARY KEY, doc_key VARCHAR(100) NOT NULL, doc_name VARCHAR(100) NOT NULL, amount DECIMAL(12,2) NOT NULL, paid_on BIGINT NOT NULL, note VARCHAR(200) NULL, by_name VARCHAR(80) NULL, created BIGINT NOT NULL)$tail";
   $sql[] = "CREATE TABLE IF NOT EXISTS crm_calls (id VARCHAR(16) PRIMARY KEY, lead_id VARCHAR(16) NOT NULL, staff_id VARCHAR(32) NULL, dir VARCHAR(4) NOT NULL, outcome VARCHAR(16) NOT NULL, secs INT NOT NULL DEFAULT 0, note VARCHAR(310) NULL, rec_file VARCHAR(40) NULL, rec_size INT NULL, rec_mime VARCHAR(24) NULL, called BIGINT NOT NULL, created BIGINT NOT NULL)$tail";
