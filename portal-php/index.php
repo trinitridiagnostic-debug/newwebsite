@@ -517,7 +517,7 @@ function route() {
     http_response_code(200); header('Content-Type: application/pdf'); header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $o['code']) . '-report.pdf"');
     header('Content-Length: ' . filesize(reportPath($o))); readfile(reportPath($o)); exit;
   }
-  if ($m === 'GET' && preg_match('#^/public/daily/(Trinetri-daily-report-\d{4}-\d{2}-\d{2}\.pdf)$#', $path, $r)) {   /* signed link for the daily management PDF sent on WhatsApp */
+  if ($m === 'GET' && preg_match('#^/public/daily/(Trinetri-(?:daily|L2L)-report-[0-9A-Za-z_-]{10,40}\.pdf)$#', $path, $r)) {   /* signed link for the daily management PDF sent on WhatsApp */
     $e = (int)($_GET['e'] ?? 0); $sg = (string)($_GET['s'] ?? ''); $f = cfg()['storage_dir'] . '/daily/' . $r[1];
     if (!($e > nowms() && hash_equals(b64u(hash_hmac('sha256', 'daily|' . $r[1] . '|' . $e, secret(), true)), $sg) && is_file($f))) throw new HttpErr(404, 'This link has expired or is not valid.');
     http_response_code(200); header('Content-Type: application/pdf'); header('Content-Disposition: inline; filename="' . $r[1] . '"'); header('Content-Length: ' . filesize($f)); readfile($f); exit;

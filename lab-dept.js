@@ -189,4 +189,44 @@
       return api('GET', '/staff/reports/payments?from=' + from + '&to=' + to + '&tz=' + (-new Date().getTimezoneOffset())).then(function (D) { data = D; draw(); }).catch(function (e) { host.textContent = ''; host.appendChild(el('p', { class: 'msg err', text: e.message })); });
     } };
   };
+  /* L2L labs: billing, dues, growth, top tests, dormant labs; PDF and WhatsApp */
+  L.l2lReport = function (host) {
+    var last = null, cur = null;
+    function q() { return 'from=' + last[0] + '&to=' + last[1] + '&tz=' + (-new Date().getTimezoneOffset()); }
+    function dmy(ms) { return ms ? new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'never'; }
+    function bars(rows, vfn, lfn) { return hbars(rows.map(function (r) { return { label: lfn(r), v: vfn(r) }; }), rs, function () { return '#00b894'; }); }
+    function csv(D) {
+      var qq = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }, rows = [['Lab', 'Place', 'Payment', 'Orders', 'Tests', 'Billed', 'Collected', 'Due (this period)', 'Due (all time)', 'Previous period billed', 'Rate benefit vs MRP', 'Last order']].concat(D.labs.map(function (r) { return [r.name, r.place, r.pay_mode, r.orders, r.tests, r.billed, r.paid, r.due, r.due_all, r.prev_billed, r.saving, dmy(r.last)]; }));
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(function (r) { return r.map(qq).join(','); }).join('\r\n')], { type: 'text/csv' })); a.download = 'l2l-labs-report-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    }
+    function pdf() { api('GET', '/staff/reports/l2l/pdf?' + q(), undefined, { blob: true }).then(function (b) { var u = URL.createObjectURL(b), w = window.open(u, '_blank'); if (!w) { var a = document.createElement('a'); a.href = u; a.download = 'Trinetri-L2L-report.pdf'; document.body.appendChild(a); a.click(); a.remove(); } setTimeout(function () { URL.revokeObjectURL(u); }, 120000); }).catch(function (e) { L.toast(e.message); }); }
+    function sendWa() {
+      var busy = false, camp = el('input', { value: cur.wa_campaign || 'l2l_report_management', maxlength: '60' }), msg = el('div');
+      var who = cur.wa_to && cur.wa_to.length ? cur.wa_to.join(', ') : 'nobody yet. Add numbers with the "Daily email" button first.';
+      modal('Send L2L report on WhatsApp', el('div', null, [el('p', { text: 'The PDF for ' + cur.label + ' goes to: ' + who }), el('p', { class: 'note', text: 'AiSensy template campaign name (create it in AiSensy first, see the text below):' }), camp, el('p', { class: 'note', text: 'Template body: Hello {{1}}, the L2L labs report for {{2}} is ready. Labs that sent samples: {{3}}. Orders: {{4}}. Billed: Rs {{5}}. Outstanding from labs: Rs {{6}}. The full PDF is attached. Header type: Document.' }), msg]),
+        [{ text: 'Cancel', cls: 'ghost' }, { text: 'Send now', fn: function (close) { if (busy) return false; busy = true; msg.textContent = ''; msg.appendChild(el('p', { class: 'note', text: 'Sending...' })); api('POST', '/staff/reports/l2l/send?tz=' + (-new Date().getTimezoneOffset()), { from: last[0], to: last[1], campaign: camp.value }).then(function (r) { busy = false; if (r.ok) { L.toast('Sent to ' + r.sent + ' of ' + r.total + ' numbers.'); close(); } else { msg.textContent = ''; msg.appendChild(el('p', { class: 'msg err', text: (r.error || 'Could not send.') + ' Sent ' + r.sent + ' of ' + r.total + '.' })); } }).catch(function (e) { busy = false; msg.textContent = ''; msg.appendChild(el('p', { class: 'msg err', text: e.message })); }); return false; }, keep: true }]);
+    }
+    function draw(D) {
+      host.textContent = ''; var T = D.cur, P = D.prev;
+      host.appendChild(el('div', 'row', [el('button', { type: 'button', class: 'btn sm', text: 'Download PDF', onclick: pdf }), el('button', { type: 'button', class: 'btn sm ghost', text: 'Send on WhatsApp', onclick: sendWa }), el('button', { type: 'button', class: 'btn sm ghost', text: 'Download Excel (CSV)', onclick: function () { csv(D); } })]));
+      host.appendChild(el('div', 'rdk-row', [kpi('k-rev', 'L2L billed', rs(T.billed), [dl(T.billed, P.billed), ' vs previous period']), kpi('k-ord', 'Collected', rs(T.paid), [pct(T.paid, T.billed) + '% of billed']), kpi('', 'Outstanding (all time)', rs(T.due_all), ['from all labs']), kpi('', 'Orders', String(T.orders), [dl(T.orders, P.orders)]),
+        kpi('', 'Tests', String(T.tests), [T.orders ? (T.tests / T.orders).toFixed(1) + ' per order' : '-']), kpi('', 'Labs active', String(T.labs), ['of ' + T.active_labs + ' active' + (T.new_labs ? ', ' + T.new_labs + ' new' : '')]), kpi('', 'Average order', rs(T.avg), []), kpi('', 'Rate benefit to labs', rs(T.saving), ['MRP minus L2L rate'])]));
+      if (!D.labs.length) { host.appendChild(el('p', { class: 'empty', text: 'No L2L orders in this period.' })); }
+      else {
+        host.appendChild(card('Lab-wise billing', 'Top labs by billed amount', bars(D.labs.slice(0, 10), function (r) { return r.billed; }, function (r) { return r.name; })));
+        host.appendChild(el('h3', { class: 'rd-h', text: 'All labs' }));
+        host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, ['Lab', 'Pays', 'Orders', 'Tests', 'Billed', 'vs previous', 'Collected', 'Due (all time)', 'Last order'].map(function (h, i) { return el('th', { class: i > 1 && i < 8 ? 'num' : '', text: h }); }))),
+          el('tbody', null, D.labs.map(function (r) { return el('tr', null, [el('td', null, [el('b', { text: r.name }), r.is_new ? el('span', { class: 'l2l-tag', text: 'New' }) : null, el('div', { class: 'note', text: [r.place, r.key_person, r.phone].filter(Boolean).join(' \u00b7 ') })]), el('td', null, r.pay_mode || '-'), el('td', 'num', String(r.orders)), el('td', 'num', String(r.tests)), el('td', 'num', [el('b', { text: rs(r.billed) }), el('div', { class: 'note', text: r.share + '%' })]), el('td', 'num', dl(r.billed, r.prev_billed)), el('td', 'num', rs(r.paid)), el('td', 'num', r.due_all ? el('b', { text: rs(r.due_all), style: 'color:#b42318' }) : '-'), el('td', null, dmy(r.last))]); })),
+          el('tfoot', null, el('tr', 'rd-tot', [el('td', null, [el('b', { text: 'Total' })]), el('td'), el('td', 'num', String(T.orders)), el('td', 'num', String(T.tests)), el('td', 'num', rs(T.billed)), el('td', 'num', dl(T.billed, P.billed)), el('td', 'num', rs(T.paid)), el('td', 'num', rs(T.due_all)), el('td')]))])));
+      }
+      if (D.dues.length) { host.appendChild(el('h3', { class: 'rd-h', text: 'Outstanding payments from labs (all time)' })); host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Lab' }), el('th', { text: 'Pays' }), el('th', { class: 'num', text: 'Amount due' })])), el('tbody', null, D.dues.map(function (r) { return el('tr', null, [el('td', null, r.name), el('td', null, r.pay_mode || '-'), el('td', 'num', [el('b', { text: rs(r.due) })])]); }))]))); }
+      if (D.top_tests.length) { host.appendChild(el('h3', { class: 'rd-h', text: 'Most ordered tests' })); host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Test' }), el('th', { class: 'num', text: 'Count' }), el('th', { class: 'num', text: 'Billed' })])), el('tbody', null, D.top_tests.map(function (r) { return el('tr', null, [el('td', null, r.name), el('td', 'num', String(r.n)), el('td', 'num', rs(r.rev))]); }))]))); }
+      if (D.dormant.length) { host.appendChild(el('h3', { class: 'rd-h', text: 'Active labs with no orders in this period (' + D.dormant.length + ')' })); host.appendChild(el('div', 'tbl-wrap', el('table', 'tbl', [el('thead', null, el('tr', null, [el('th', { text: 'Lab' }), el('th', { text: 'Phone' }), el('th', { text: 'Last order' })])), el('tbody', null, D.dormant.slice(0, 60).map(function (r) { return el('tr', null, [el('td', null, [el('b', { text: r.name }), el('div', { class: 'note', text: r.place })]), el('td', null, r.phone || '-'), el('td', null, dmy(r.last))]); }))]))); }
+      if (D.days.length > 1) { host.appendChild(card('Day-wise L2L billing', null, bars(D.days, function (r) { return r.billed; }, function (r) { return r.day.split('-').reverse().slice(0, 2).join('-') + ' (' + r.orders + ')'; }))); }
+    }
+    return { load: function (from, to) {
+      last = [from, to]; host.textContent = ''; host.appendChild(el('p', { class: 'note', text: 'Loading L2L insights...' }));
+      return api('GET', '/staff/reports/l2l?' + q()).then(function (D) { cur = D; draw(D); }).catch(function (e) { host.textContent = ''; host.appendChild(el('p', { class: 'msg err', text: e.message })); });
+    } };
+  };
 })();

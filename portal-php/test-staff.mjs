@@ -543,6 +543,19 @@ try {
     const gp = await call('GET', '/staff/l2l-prices', { token: REC }); ok(gp.s === 200 && gp.j.count === 3 && gp.j.rows.every((x) => x.key.startsWith('L:') && x.price > 0) && gp.j.rows.find((x) => x.name === 'Lipid Profile').mrp === 900, 'l2l rates: reception can read rates with MRP');
     const up2 = await call('POST', '/staff/l2l-prices', { token: A, body: { rows: [rows[1]] } }); ok(up2.j.saved === 1 && (await call('GET', '/staff/l2l-prices', { token: A })).j.count === 1, 'l2l rates: re-import replaces the list');
   }
+  // L2L insights report
+  {
+    const n2 = Date.now(), lab = await call('POST', '/staff/l2l-labs', { token: A, body: { code: 'LX1', name: 'Test Lab X', place: 'Gadag', pay_mode: 'Monthly' } });
+    await call('POST', '/staff/l2l-labs', { token: A, body: { code: 'LX2', name: 'Quiet Lab', place: 'Ron' } });
+    await call('POST', '/staff/l2l-prices', { token: A, body: { rows: [{ name: 'Rpt Test One', mrp: 500, price: 200 }] } });
+    const mk = await call('POST', '/staff/orders', { token: A, body: { name: 'L2L Pat', mobile: '9000011199', age: 30, sex: 'M', order_type: 'L2L', l2l_code: 'LX1', tests: [{ key: 'L:rpt-test-one', name: 'Rpt Test One', price: 200 }, { key: 'T:x', name: 'Other', price: 100 }], paid: 100, mode: 'cash' } });
+    ok(lab.s === 200 && mk.s === 201, 'l2l report: set up lab and L2L order');
+    const rp = await call('GET', `/staff/reports/l2l?from=${n2 - 3600000}&to=${n2 + 3600000}&tz=330`, { token: A });
+    const lx = rp.j.labs.find((x) => x.code === 'LX1'); ok(rp.s === 200 && lx && lx.orders === 1 && lx.billed === 300 && lx.paid === 100 && lx.due_all === 200 && lx.mrp === 600 && lx.saving === 300 && rp.j.cur.billed >= 300 && rp.j.cur.saving >= 300, 'l2l report: billed, paid, dues and MRP saving');
+    ok(lx.pay_mode === 'Monthly' && !rp.j.dormant.some((x) => x.code === 'LX1') && rp.j.dormant.some((x) => x.code === 'LX2') && rp.j.top_tests.some((x) => x.name === 'Rpt Test One'), 'l2l report: lab row, dormant lab and top tests');
+    ok((await call('GET', `/staff/reports/l2l?from=${n2 - 3600000}&to=${n2 + 3600000}`, { token: REC })).s === 403, 'l2l report: office only');
+    const pdfr = await fetch(`${B}/staff/reports/l2l/pdf?from=${n2 - 3600000}&to=${n2 + 3600000}&tz=330`, { headers: { Authorization: 'Bearer ' + A } }); const buf = Buffer.from(await pdfr.arrayBuffer()); ok(pdfr.status === 200 && buf.slice(0, 4).toString() === '%PDF' && buf.length > 1500, 'l2l report: PDF is produced');
+  }
   // deactivate
   const rec = (await call('GET', '/staff/users', { token: A })).j.users.find((u) => u.username === 'rec1');
   await call('POST', '/staff/users/' + rec.id, { token: A, body: { active: false } }); ok((await call('GET', '/staff/orders', { token: REC })).s === 401, 'deactivated staff is locked out at once');
