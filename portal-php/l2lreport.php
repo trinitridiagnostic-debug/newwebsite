@@ -62,6 +62,13 @@ function l2lPdf($d, $label) {
     $y += 8;
   };
   $head(true);
+  l2lPdfBody($d, $pdf, $need, $title, $table, $rs, $y);
+  return $pdf->output(function ($pp, $n, $t) use ($L, $R, $gray) { $pp->line($L, MiniPdf::H - 36, $R, MiniPdf::H - 36, [0.85, 0.88, 0.88], 0.6); $pp->text($L, MiniPdf::H - 24, 'Confidential - automated management report', 8, false, $gray); $pp->textRight($R, MiniPdf::H - 24, 'Page ' . $n . ' of ' . $t, 8, false, $gray); });
+}
+/* the L2L tiles and tables, drawn into an open PDF (used by the L2L report and by the daily management report) */
+function l2lPdfBody($d, $pdf, $need, $title, $table, $rs, &$y) {
+  $ink = [0.1, 0.15, 0.16]; $gray = [0.4, 0.45, 0.46]; $red = [0.74, 0.12, 0.1]; $grn = [0.0, 0.54, 0.09]; $pale = [0.95, 0.97, 0.97]; $L = 40; $R = MiniPdf::W - 40; $c = $d['cur']; $p = $d['prev'];
+  $sn = 0; $need(130);
   $tile = function ($i, $row, $t, $v, $sub, $col = null) use ($pdf, $ink, $gray, $pale, $L, $R, &$y) { $w = ($R - $L - 18) / 4; $x = $L + $i * ($w + 6); $yy = $y + $row * 58; $pdf->rect($x, $yy, $w, 52, $pale); $pdf->text($x + 8, $yy + 14, $t, 8.5, false, $gray); $pdf->text($x + 8, $yy + 33, $v, 15, true, $ink); $pdf->text($x + 8, $yy + 46, $sub, 8, false, $col ?: $gray); };
   $tile(0, 0, 'L2L billed', $rs($c['billed']), dailyPct($c['billed'], $p['billed']) . ' vs previous period', $c['billed'] >= $p['billed'] ? $grn : $red);
   $tile(1, 0, 'Collected', $rs($c['paid']), $c['billed'] ? round($c['paid'] * 100 / $c['billed']) . '% of billed' : '-');
@@ -72,41 +79,21 @@ function l2lPdf($d, $label) {
   $tile(2, 1, 'Average order', $rs($c['avg']), 'billed per order');
   $tile(3, 1, 'Rate benefit to labs', $rs($c['saving']), 'MRP minus L2L rate');
   $y += 124;
-  $title('1. Lab-wise business');
+  $title(++$sn . '. ' . 'Lab-wise business');
   if (!$d['labs']) { $pdf->text($L, $y + 10, 'No L2L orders in this period.', 9, false, $gray); $y += 20; }
   else { $rows = []; foreach ($d['labs'] as $r) $rows[] = [$r['name'] . ($r['place'] ? ' (' . $r['place'] . ')' : ''), (string)$r['orders'], (string)$r['tests'], $rs($r['billed']), dailyPct($r['billed'], $r['prev_billed']), $rs($r['due_all']), '_c' => [4 => $r['billed'] < $r['prev_billed'] ? $red : $grn, 5 => $r['due_all'] > 0 ? $red : $ink]];
     $rows[] = ['Total', (string)$c['orders'], (string)$c['tests'], $rs($c['billed']), dailyPct($c['billed'], $p['billed']), $rs($c['due_all']), '_b' => 1];
     $table([['Lab', 6, 'l', 230], ['Orders', 280, 'r'], ['Tests', 322, 'r'], ['Billed', 392, 'r'], ['vs prev', 441, 'r'], ['Due (all)', 515, 'r']], $rows); }
-  if ($d['dues']) { $title('2. Outstanding payments from labs'); $rows = []; foreach ($d['dues'] as $x) $rows[] = [$x['name'], $x['pay_mode'] ?: '-', $rs($x['due'])]; $table([['Lab', 6, 'l', 260], ['Pays', 380, 'r'], ['Amount due', 515, 'r']], $rows); }
-  if ($d['top_tests']) { $title('3. Most ordered tests'); $rows = []; foreach ($d['top_tests'] as $x) $rows[] = [$x['name'], (string)$x['n'], $rs($x['rev'])]; $table([['Test', 6, 'l', 330], ['Count', 400, 'r'], ['Billed', 515, 'r']], $rows); }
-  if ($d['dormant']) { $title('4. Active labs with no orders in this period'); $rows = []; foreach (array_slice($d['dormant'], 0, 40) as $x) $rows[] = [$x['name'] . ($x['place'] ? ' (' . $x['place'] . ')' : ''), $x['last'] ? gmdate('d M Y', (int)(($x['last'] + 19800000) / 1000)) : 'never', $x['phone']]; $table([['Lab', 6, 'l', 270], ['Last order', 390, 'r'], ['Phone', 515, 'r']], $rows); }
-  if (count($d['days']) > 1) { $title('5. Day-wise L2L billing'); $rows = []; foreach ($d['days'] as $x) $rows[] = [gmdate('D, d M', strtotime($x['day'])), (string)$x['orders'], $rs($x['billed'])]; $table([['Day', 6, 'l', 200], ['Orders', 330, 'r'], ['Billed', 515, 'r']], $rows); }
-  return $pdf->output(function ($pp, $n, $t) use ($L, $R, $gray) { $pp->line($L, MiniPdf::H - 36, $R, MiniPdf::H - 36, [0.85, 0.88, 0.88], 0.6); $pp->text($L, MiniPdf::H - 24, 'Confidential - automated management report', 8, false, $gray); $pp->textRight($R, MiniPdf::H - 24, 'Page ' . $n . ' of ' . $t, 8, false, $gray); });
-}
-function l2lWaSend($from, $to, $tz = 330) {
-  $c = cfg(); $camp = crmSetting('l2l_wa_campaign', 'l2l_report_management'); $rcp = dailyWaList();
-  if (!$rcp) throw bad('Add at least one WhatsApp number first (Reports, Daily email button).');
-  if ($c['aisensy_key'] === '') throw new HttpErr(503, 'WhatsApp sending is not set up yet (aisensy_key in config.php).');
-  $d = l2lBuild($from, $to, $tz); $label = l2lLabel($from, $to, $tz); $pdf = l2lPdf($d, $label);
-  $fn = 'Trinetri-L2L-report-' . gmdate('Y-m-d', (int)(($from + $tz * 60000) / 1000)) . '_to_' . gmdate('Y-m-d', (int)(($to - 1 + $tz * 60000) / 1000)) . '.pdf'; file_put_contents(dailyPdfDir() . '/' . $fn, $pdf);
-  $n = function ($v) { return number_format(round((float)$v)); }; $k = $d['cur']; $sent = 0; $err = '';
-  foreach ($rcp as $r) {
-    $payload = ['apiKey' => $c['aisensy_key'], 'campaignName' => $camp, 'destination' => '91' . $r['mobile'], 'userName' => $c['aisensy_name'],
-      'templateParams' => [waText($r['name'], 40), $label, (string)$k['labs'], (string)$k['orders'], $n($k['billed']), $n($k['due_all'])], 'source' => 'trinetri-lab', 'media' => ['url' => dailyPdfLink($fn), 'filename' => $fn]];
-    list($st, $res) = httpPost(rtrim($c['aisensy_base'], '/') . '/campaign/t1/api/v2', ['Content-Type: application/json'], json_encode($payload));
-    if ($st >= 200 && $st < 300) $sent++; else { error_log('[trinetri-portal] aisensy l2l ' . $st . ' ' . substr($res, 0, 300)); $j = json_decode($res, true); $err = 'WhatsApp refused (' . $st . ')' . (is_array($j) && !empty($j['message']) ? ': ' . substr((string)$j['message'], 0, 160) : '') . '. Check that the campaign "' . $camp . '" exists and is live in AiSensy.'; }
-  }
-  return ['sent' => $sent, 'total' => count($rcp), 'error' => $err];
+  if ($d['dues']) { $title(++$sn . '. ' . 'Outstanding payments from labs'); $rows = []; foreach ($d['dues'] as $x) $rows[] = [$x['name'], $x['pay_mode'] ?: '-', $rs($x['due'])]; $table([['Lab', 6, 'l', 260], ['Pays', 380, 'r'], ['Amount due', 515, 'r']], $rows); }
+  if ($d['top_tests']) { $title(++$sn . '. ' . 'Most ordered tests'); $rows = []; foreach ($d['top_tests'] as $x) $rows[] = [$x['name'], (string)$x['n'], $rs($x['rev'])]; $table([['Test', 6, 'l', 330], ['Count', 400, 'r'], ['Billed', 515, 'r']], $rows); }
+  if ($d['dormant']) { $title(++$sn . '. ' . 'Active labs with no orders in this period'); $rows = []; foreach (array_slice($d['dormant'], 0, 40) as $x) $rows[] = [$x['name'] . ($x['place'] ? ' (' . $x['place'] . ')' : ''), $x['last'] ? gmdate('d M Y', (int)(($x['last'] + 19800000) / 1000)) : 'never', $x['phone']]; $table([['Lab', 6, 'l', 270], ['Last order', 390, 'r'], ['Phone', 515, 'r']], $rows); }
+  if (count($d['days']) > 1) { $title(++$sn . '. ' . 'Day-wise L2L billing'); $rows = []; foreach ($d['days'] as $x) $rows[] = [gmdate('D, d M', strtotime($x['day'])), (string)$x['orders'], $rs($x['billed'])]; $table([['Day', 6, 'l', 200], ['Orders', 330, 'r'], ['Billed', 515, 'r']], $rows); }
 }
 function l2lRoutes2($path, $m, $s) {
   need($s, 'office'); $tz = (int)($_GET['tz'] ?? 330);
   $rng = function ($b) { $from = (int)($b['from'] ?? 0); $to = (int)($b['to'] ?? 0); if ($to <= $from || $to - $from > 400 * 86400000) throw bad('Choose a range of up to one year.'); return [$from, $to]; };
-  if ($path === '/staff/reports/l2l' && $m === 'GET') { list($f, $t) = $rng($_GET); $d = l2lBuild($f, $t, $tz); $d['label'] = l2lLabel($f, $t, $tz); $d['wa_campaign'] = crmSetting('l2l_wa_campaign', 'l2l_report_management'); $d['wa_to'] = array_map(function ($r) { return $r['name'] . ' ' . $r['mobile']; }, dailyWaList()); out($d); }
+  if ($path === '/staff/reports/l2l' && $m === 'GET') { list($f, $t) = $rng($_GET); $d = l2lBuild($f, $t, $tz); $d['label'] = l2lLabel($f, $t, $tz); out($d); }
   if ($path === '/staff/reports/l2l/pdf' && $m === 'GET') { list($f, $t) = $rng($_GET); $pdf = l2lPdf(l2lBuild($f, $t, $tz), l2lLabel($f, $t, $tz)); header('Content-Type: application/pdf'); header('Content-Disposition: inline; filename="Trinetri-L2L-report.pdf"'); header('Content-Length: ' . strlen($pdf)); echo $pdf; exit; }
-  if ($path === '/staff/reports/l2l/send' && $m === 'POST') {
-    $b = body(); list($f, $t) = $rng($b); $camp = preg_replace('/[^A-Za-z0-9_.-]/', '', (string)($b['campaign'] ?? '')); if ($camp !== '') crmSet('l2l_wa_campaign', $camp);
-    $r = l2lWaSend($f, $t, $tz); out(['ok' => $r['sent'] > 0 && $r['error'] === '', 'sent' => $r['sent'], 'total' => $r['total'], 'error' => $r['error']]);
-  }
 }
 function l2lReportRoutes($path, $m, $s) {
   if (strpos($path, '/staff/reports/l2l') !== 0) return;

@@ -204,6 +204,10 @@ function dailyPdf($d, $label) {
   $mm = $d['month']; $lm = $d['lmonth'];
   $need(30); $pdf->text($L, $y + 10, 'This month so far: ' . $mm['orders'] . ' referred orders, ' . $rs($mm['billed']) . ' billed, doctor share ' . $rs($mm['share']) . '.  Last month in full: ' . $lm['orders'] . ' orders, ' . $rs($lm['billed']) . ', share ' . $rs($lm['share']) . '.', 8.5, false, $gray); $y += 18;
   $pdf->text($L, $y + 10, $d['open_reports'] . ' orders are still waiting for an approved report.', 8.5, false, $gray);
+  /* L2L labs: the full partner-lab insights go in this same PDF */
+  require_once __DIR__ . '/l2lreport.php';
+  $pdf->addPage(); $head(false); $pdf->text($L, $y + 14, 'L2L LABS - PARTNER LAB INSIGHTS', 14, true, $teal); $pdf->line($L, $y + 22, $R, $y + 22, $teal, 1); $y += 36;
+  l2lPdfBody(l2lBuild($d['from'], $d['to'], $d['tz']), $pdf, $need, $title, $table, $rs, $y);
   return $pdf->output(function ($p, $n, $t) use ($L, $R, $gray) { $p->line($L, MiniPdf::H - 36, $R, MiniPdf::H - 36, [0.85, 0.88, 0.88], 0.6); $p->text($L, MiniPdf::H - 24, 'Confidential - automated management report', 8, false, $gray); $p->textRight($R, MiniPdf::H - 24, 'Page ' . $n . ' of ' . $t, 8, false, $gray); });
 }
 function dailyPdfDir() { $d = cfg()['storage_dir'] . '/daily'; if (!is_dir($d)) @mkdir($d, 0755, true); return $d; }
